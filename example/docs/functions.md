@@ -141,6 +141,20 @@ Return the fields of the first set that have a counterpart by name in the second
 - `[]*"github.com/getoutreach/plumber/query/model".Var`
 - `error`
 
+### type_resolve
+
+Resolve the declared type (*model.Type) for a type spec, e.g. the type of a struct field, so its struct fields, interface methods or annotations can be inspected. The spec FQN is matched against the types of all inspected packages; pointers and aliases are dereferenced and instantiated generics resolve to their generic declaration (*Foo, Foo[int] -> Foo). Returns nil for basic types, slices, maps, channels and types outside the inspected packages, so use it with "with".
+
+**Usage:** `{{ range $f := $.Type.Struct.Fields }}{{ with $t := type_resolve $f.Type.Spec }}{{ $t.Name }}{{ end }}{{ end }}`
+
+**Parameters:**
+
+- `"github.com/getoutreach/plumber/query/model".TypeSpec`
+
+**Returns:**
+
+- `*"github.com/getoutreach/plumber/query/model".Type`
+
 ### receiver
 
 Set the current type in the evaluation context.

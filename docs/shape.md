@@ -372,6 +372,26 @@ existing file.  The merge is **idempotent** — running the command twice produc
 result.  Every merge operation adds what is missing without removing anything the user
 has written.
 
+##### Opting out with `@overridden`
+
+Annotate an existing root-level declaration (function, method, variable, constant or type)
+with `@overridden` to take ownership of it: the merge leaves it **exactly as written**: no
+doc comment, parameter, body, struct field, interface method or initializer updates.
+Other declarations from the same template are still merged normally.
+
+```go
+// Build creates the client with custom wiring.
+//
+// @overridden
+func Build(cfg Config) *Client {
+	return newCustomClient(cfg)
+}
+```
+
+As with every annotation, `@overridden` must sit in its own comment paragraph, separated
+from prose by an empty `//` line. In grouped `var ( ... )` / `type ( ... )` blocks it can
+be placed on a single entry, or on the block itself to protect every entry.
+
 ##### Declaration placement
 
 Each generated declaration is placed according to this order:

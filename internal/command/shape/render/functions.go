@@ -175,6 +175,7 @@ func withRenderFuncMap(context *Context, output string) (opt gen.RenderOptionsFu
 		"comment":         comment,
 		"filter_elements": filterElements,
 		"fields_match":    fieldsMatch,
+		"type_resolve":    typeResolve(context.Packages),
 		"receiver":        receiver,
 	}
 	return gen.WithFuncMap(functions)

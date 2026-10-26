@@ -27,6 +27,7 @@ func buildContext(
 	cfg *Config,
 	ctx *contract.ShapingContext,
 	modules *baserender.ModuleRegister,
+	pkgs []*model.Package,
 	pkg *model.Package, output string,
 ) (*render.Context, error) {
 	rc := baserender.NewRenderContext(modules, pkg, output)
@@ -35,6 +36,7 @@ func buildContext(
 	context := &render.Context{
 		ContextCloner: rc,
 		Wrapper:       NewTypeWrapper(cfg),
+		Packages:      pkgs,
 	}
 	names := lo.Map(cfg.Templates.Global, func(t template.ContentConfig, _ int) string {
 		return t.Name
@@ -107,7 +109,7 @@ func managerRender(
 	// previously inflated.
 	pkg.EnsureDir()
 
-	context, err := buildContext(cfg, ctx, baserender.NewModuleRegister(), pkg, output)
+	context, err := buildContext(cfg, ctx, baserender.NewModuleRegister(), pkgs, pkg, output)
 	if err != nil {
 		return nil, err
 	}
@@ -195,7 +197,7 @@ func (m *InplaceManager) Render(
 			var (
 				opener = gen.NewBufferFileOpener()
 			)
-			context, err := buildContext(m.cfg, ctx, modules, m.Package, m.output)
+			context, err := buildContext(m.cfg, ctx, modules, pkgs, m.Package, m.output)
 			if err != nil {
 				return err
 			}

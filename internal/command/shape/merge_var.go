@@ -121,6 +121,10 @@ func mergeExistingVar(
 	if match == nil {
 		return nil
 	}
+	// @overridden on the destination variable: keep it exactly as written.
+	if genDeclOverridden(match.Decl, match.Spec.Decs.Start) {
+		return nil
+	}
 	target := &match.Spec.Decs.Start
 	if !match.Decl.Lparen {
 		target = &match.Decl.Decs.Start

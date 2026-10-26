@@ -21,6 +21,12 @@ import (
 // when the entity already exists in the target code.
 const annotationGenerateOnce = "generate:once"
 
+// annotationOverridden is the annotation name that a destination (existing) root-level
+// declaration carries to opt out of merging: when present, the existing function,
+// method, variable, constant or type is left untouched (no doc, signature, body,
+// field, method or initializer updates).
+const annotationOverridden = "@overridden"
+
 // Merge takes a model.Package and a dst.File representing the generated code, and merges the
 // generated declarations into the existing source files, returning every dst.File that was
 // modified. A single Merge call may touch multiple files because each entity (struct, func,
@@ -29,6 +35,19 @@ const annotationGenerateOnce = "generate:once"
 //
 // Declarations annotated with generate:once are skipped if the entity already exists
 // in the target package.
+//
+// Existing (destination) root-level declarations annotated with @overridden — functions,
+// methods, variables, constants and types — are never modified: the generated
+// counterpart is ignored entirely (no doc, signature, body, field, interface-method or
+// initializer merge). The annotation must sit in its own comment paragraph, e.g.
+//
+//	// Foo does custom things.
+//	//
+//	// @overridden
+//	func Foo() {}
+//
+// For grouped `var ( ... )` / `type ( ... )` blocks the annotation may be placed on the
+// individual spec or on the whole block.
 //
 // Constant declarations are merged at the GenDecl granularity: grouped const blocks (e.g.
 // `const ( A = iota; B; C )`) are preserved as a single declaration on insertion. The whole
@@ -101,6 +120,13 @@ func Merge(pkg *model.Package, file *dst.File, output string, opts ...MergeOptio
 			for _, spec := range d.Specs {
 				switch s := spec.(type) {
 				case *dst.TypeSpec:
+					// @overridden on the destination type: the existing declaration
+					// is authoritative, nothing (doc, fields, methods) is merged.
+					if existing, found := lo.Find(pkg.Types, func(t *model.Type) bool {
+						return t.Name == s.Name.Name
+					}); found && typeOverridden(existing) {
+						continue
+					}
 					if t, ok := s.Type.(*dst.StructType); ok {
 						// Check generate:once: if the struct already exists, skip merging.
 						if hasGenerateOnce(d.Decs.Start) {
@@ -395,6 +421,43 @@ func hasGenerateOnce(decs ...dst.Decorations) bool {
 		}
 	}
 	return false
+}
+
+// hasOverridden reports whether any of the given DST decorations contain an @overridden annotation.
+func hasOverridden(decs ...dst.Decorations) bool {
+	for _, ann := range inspect.AnnotationsFromDecs(decs...) {
+		if ann.Name == annotationOverridden {
+			return true
+		}
+	}
+	return false
+}
+
+// genDeclOverridden reports whether the spec declared inside gd is marked @overridden,
+// either on the spec itself (grouped `( ... )` blocks) or on the containing GenDecl
+// (standalone declarations, or a whole grouped block).
+func genDeclOverridden(gd *dst.GenDecl, specDecs dst.Decorations) bool {
+	if gd != nil && hasOverridden(gd.Decs.Start) {
+		return true
+	}
+	return hasOverridden(specDecs)
+}
+
+// typeOverridden reports whether the existing declaration of current is annotated
+// @overridden in the destination source.
+func typeOverridden(current *model.Type) bool {
+	if current == nil || current.TypeNode == nil {
+		return false
+	}
+	pkg := current.GetPackage()
+	if pkg == nil {
+		return false
+	}
+	ts, gd := findTypeSpecInFile(pkg.File(current.Position.Filename), current.Name)
+	if ts == nil {
+		return false
+	}
+	return genDeclOverridden(gd, ts.Decs.Start)
 }
 
 // mergeStruct takes the current model.Type and the generated dst.StructType, and merges the fields from the generated struct

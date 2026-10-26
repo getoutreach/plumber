@@ -10,6 +10,7 @@ import (
 	"github.com/getoutreach/plumber/internal/command/shape/expand"
 	"github.com/getoutreach/plumber/internal/genius/gen"
 	"github.com/getoutreach/plumber/internal/render"
+	"github.com/getoutreach/plumber/query/model"
 )
 
 // EvaluationContext is the context passed to template functions during rendering, containing the overall rendering context,
@@ -83,6 +84,24 @@ func FunctionsDescription() (desc contract.FunctionDescriptions, build func(
 			},
 			Func: func(c *EvaluationContext) any {
 				return fieldsMatch
+			},
+		},
+		{
+			Description: contract.FunctionDescription{
+				Name: "type_resolve",
+				Description: `Resolve the declared type (*model.Type) for a type spec, e.g. the type of a struct field, ` +
+					`so its struct fields, interface methods or annotations can be inspected. The spec FQN is matched ` +
+					`against the types of all inspected packages; pointers and aliases are dereferenced and instantiated ` +
+					`generics resolve to their generic declaration (*Foo, Foo[int] -> Foo). Returns nil for basic types, ` +
+					`slices, maps, channels and types outside the inspected packages, so use it with "with".`,
+				Usage: `{{ range $f := $.Type.Struct.Fields }}{{ with $t := type_resolve $f.Type.Spec }}{{ $t.Name }}{{ end }}{{ end }}`,
+			},
+			Func: func(c *EvaluationContext) any {
+				var pkgs model.Packages
+				if c != nil && c.Context != nil {
+					pkgs = c.Context.Packages
+				}
+				return typeResolve(pkgs)
 			},
 		},
 		{

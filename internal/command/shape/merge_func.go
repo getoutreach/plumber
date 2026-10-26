@@ -49,6 +49,11 @@ func mergeFunc(
 		)
 	}
 
+	// @overridden on the destination function: keep it exactly as written.
+	if hasOverridden(existingDecl.Decs.Start) {
+		return nil, nil
+	}
+
 	// Merge doc comment using the preserve-manual rule: only adopt the generated
 	// doc when the existing function has no comment at all. Inline trailing
 	// comments (Decs.End) are intentionally left untouched.

@@ -39,6 +39,9 @@ type Context struct {
 	render.ContextCloner
 	Ignores *Ignores
 	Wrapper TypeWrapperProvider
+	// Packages holds all inspected packages; used to resolve model types by their
+	// spec (type_resolve template function).
+	Packages model.Packages
 }
 
 func (c *Context) WithIgnores(ignores *Ignores) *Context {
@@ -46,6 +49,7 @@ func (c *Context) WithIgnores(ignores *Ignores) *Context {
 		ContextCloner: c.ContextCloner.Clone(),
 		Ignores:       ignores,
 		Wrapper:       c.Wrapper,
+		Packages:      c.Packages,
 	}
 }
 
@@ -54,6 +58,7 @@ func (c *Context) Clone() *Context {
 		ContextCloner: c.ContextCloner.Clone(),
 		Ignores:       c.Ignores,
 		Wrapper:       c.Wrapper,
+		Packages:      c.Packages,
 	}
 }
 

@@ -23,7 +23,8 @@ import (
 // Dedup semantics: if ANY name declared inside the GenDecl already exists in
 // pkg.Consts, the entire group is skipped. Otherwise the GenDecl is cloned (with
 // its Lparen/Rparen and group doc comment preserved) and appended to the file
-// selected by output (creating that file when necessary).
+// selected by output (creating that file when necessary). Because existing constants are
+// never modified, a destination constant annotated @overridden is respected implicitly.
 func mergeConst(
 	pkg *model.Package, generated *dst.GenDecl, output string, importMap map[string]string,
 ) (*dst.File, error) {
