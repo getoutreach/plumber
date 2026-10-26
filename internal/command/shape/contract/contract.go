@@ -23,6 +23,17 @@ const (
 	//   - Package matcher: plumber:context pkg/path matcher=<name> — targets all types in the
 	//     package that match the named matcher's rules (kind, fqn, or annotation-based).
 	OptionContext = "plumber:context"
+	// OptionParam declares a typed macro parameter in a free-floating comment group:
+	// plumber:param "<Dotted.Name>" type=<FQN>. Resolved params are exposed to
+	// templates as .Params (macro values) and .Scope.Params (render templates).
+	OptionParam = "plumber:param"
+	// OptionSlot starts a slot section on the caller side of a macro invocation:
+	// annotations following plumber:slot <name> (up to the next plumber:slot, the next
+	// macro invocation or the end of the group) are routed into the slot.
+	OptionSlot = "plumber:slot"
+	// OptionSlotAnnotations marks the position in a macro body where the caller's
+	// annotations of the named slot are inserted: plumber:slot_annotations <name>.
+	OptionSlotAnnotations = "plumber:slot_annotations"
 	// OptionComment allows adding a comment to the generated code, which can be used for documentation or clarification purposes.
 	OptionComment = "plumber:comment"
 	// OptionName specifies a custom name for the generated type or function, overriding the default naming convention.

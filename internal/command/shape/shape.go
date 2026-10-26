@@ -54,7 +54,7 @@ func Run(ctx *contract.ShapingContext, cfg *Config, targets []FileTarget) error 
 	// Expand macros in all annotations before walking and building transformers.
 	// This allows macros to inject entry-point annotations like plumber:derive
 	// that create new transformers, which mixins cannot do.
-	if err := expand.Macros(pkgs, cfg.Macros); err != nil {
+	if err := expand.Macros(ctx.StructurePathResolver, pkgs, cfg.Macros); err != nil {
 		return err
 	}
 
@@ -131,7 +131,7 @@ func runTargeted(ctx *contract.ShapingContext, cfg *Config, pkgs model.Packages)
 	typ.TypeNode.Annotations = append(typ.TypeNode.Annotations, ann)
 
 	// Expand macros (only targeted type has the injected macro)
-	if err := expand.Macros(pkgs, cfg.Macros); err != nil {
+	if err := expand.Macros(ctx.StructurePathResolver, pkgs, cfg.Macros); err != nil {
 		return err
 	}
 
@@ -254,8 +254,71 @@ func collectTransformations(ctx *contract.ShapingContext, cfg *Config, pkgs mode
 	return transformations, nil
 }
 
-// collectCommentTransformations processes package-level comments for transformations.
-// It supports two modes for the plumber:context annotation:
+// contextSegment is a part of a free-floating comment group introduced by a
+// plumber:context annotation. It holds the context annotation and the annotations
+// following it up to the next plumber:context (exclusive).
+type contextSegment struct {
+	Context     model.Annotation
+	Annotations model.Annotations
+}
+
+// isTransformationAnnotation reports whether name is an entry-point transformation annotation.
+func isTransformationAnnotation(name string) bool {
+	switch name {
+	case contract.TransformationDerive, contract.TransformationShape, contract.TransformationRender:
+		return true
+	}
+	return false
+}
+
+// splitContextSegments splits the annotations of a comment group at every
+// plumber:context annotation. Annotations preceding the first context are returned
+// as the group-level prefix (macro invocations and group-level options); a
+// transformation annotation in the prefix is an error since it would have no target.
+func splitContextSegments(annotations model.Annotations) (prefix model.Annotations, segments []contextSegment, err error) {
+	for _, a := range annotations {
+		if a.Name == contract.OptionContext {
+			segments = append(segments, contextSegment{Context: a})
+			continue
+		}
+		if len(segments) == 0 {
+			if isTransformationAnnotation(a.Name) {
+				return nil, nil, fmt.Errorf("%s at %s precedes the first %s of the comment group and has no target type",
+					a.Name, annotationLocation(a), contract.OptionContext)
+			}
+			prefix = append(prefix, a)
+			continue
+		}
+		last := &segments[len(segments)-1]
+		last.Annotations = append(last.Annotations, a)
+	}
+	return prefix, segments, nil
+}
+
+// annotationLocation returns a human readable location of an annotation.
+func annotationLocation(a model.Annotation) string {
+	if a.Position != nil {
+		return fmt.Sprintf("%s:%d", a.Position.Filename, a.Position.Line)
+	}
+	if a.Source != nil {
+		return fmt.Sprint(a.Source.GetPosition())
+	}
+	return "unknown position"
+}
+
+// annotationOrigin describes where an annotation came from (the macro or mixin
+// that implied it) for error messages.
+func annotationOrigin(a model.Annotation) string {
+	if a.ImpliedBy != nil {
+		return fmt.Sprintf("%s (from %q)", a.Name, a.ImpliedBy.Name)
+	}
+	return a.Name
+}
+
+// collectCommentTransformations processes free-floating package-level comment groups
+// for transformations. A comment group may contain several plumber:context annotations;
+// each one starts a new segment whose transformations target the context type. It
+// supports two modes for plumber:context:
 //   - Single type: plumber:context "pkg/path".TypeName — targets a single type by FQN.
 //   - Package matcher: plumber:context pkg/path matcher=<name> — targets all types in the
 //     package that match the named matcher's rules.
@@ -266,59 +329,87 @@ func collectCommentTransformations(
 	appendTransformer func(node model.Node, ts []Transformer)) error {
 	for _, pkg := range pkgs {
 		for _, comment := range pkg.Comments {
-			m := comment.Annotations.Find(contract.OptionContext)
-			if m == nil {
+			if comment.Annotations.Find(contract.OptionContext) == nil {
 				continue
 			}
-
-			matcherName := m.NamedArgs["matcher"]
-
-			if matcherName != "" {
-				// Package + matcher mode: match all types in the target package.
-				if err := collectMatcherContextTransformations(
-					cfg, ctx.StructurePathResolver, pkgs, comment, m.Value(), matcherName, appendTransformer); err != nil {
-					return err
+			// Params are group-level: they may appear anywhere in the group and are
+			// already resolved into comment.Params during macro expansion.
+			annotations := lo.Filter(comment.Annotations, func(a model.Annotation, _ int) bool {
+				return a.Name != contract.OptionParam
+			})
+			_, segments, err := splitContextSegments(annotations)
+			if err != nil {
+				return fmt.Errorf("comment group at %s: %w", comment.GetPosition(), err)
+			}
+			for _, seg := range segments {
+				holder := &model.CommentGroup{
+					Annotations: seg.Annotations,
+					Position:    comment.Position,
+					Package:     comment.Package,
+					Params:      comment.Params,
 				}
-				continue
-			}
-
-			var resolveErr error
-			fqn, err := astx.ParseRelativeFQN(pkg.Package.PkgPath, m.Value(), func(pkgPath, typeName string) (replacement string, ok bool) {
-				resolvedPath, err := ctx.StructurePathResolver.ResolvePackagePath(pkgPath)
+				m, err := expand.ContextAnnotation(ctx.StructurePathResolver, holder, seg.Context, comment.Params)
 				if err != nil {
-					resolveErr = err
-					return "", false
+					return fmt.Errorf("%s at %s: %w", annotationOrigin(seg.Context), annotationLocation(seg.Context), err)
 				}
-				return resolvedPath, resolvedPath != pkgPath
-			})
-			if resolveErr != nil {
-				return fmt.Errorf("failed to resolve package path for context annotation %q: %w", m.Value(), resolveErr)
+				if err := collectSegmentTransformations(ctx, cfg, pkgs, pkg, holder, m, appendTransformer); err != nil {
+					return fmt.Errorf("%s at %s: %w", annotationOrigin(seg.Context), annotationLocation(seg.Context), err)
+				}
 			}
-
-			if err != nil {
-				return fmt.Errorf("failed to parse model FQN %q: %w", m.Value(), err)
-			}
-			t := pkgs.TypeByFQN(fqn)
-			if t == nil {
-				return fmt.Errorf("model type %s not found in packages", fqn)
-			}
-
-			filtered := comment.FilterAnnotations(func(a model.Annotation) bool {
-				return a.Name != contract.OptionContext
-			})
-
-			ts, err := buildTransformers(cfg, filtered)
-			if err != nil {
-				return fmt.Errorf("failed to build transformers for node %q: %w", comment.GetPosition(), err)
-			}
-
-			if len(ts) == 0 {
-				return fmt.Errorf("no transformers built for node %q with context annotation", t.GetPosition())
-			}
-
-			appendTransformer(t, ts)
 		}
 	}
+	return nil
+}
+
+// collectSegmentTransformations resolves the target(s) of a single plumber:context
+// segment and builds the transformations of the segment's annotations against them.
+func collectSegmentTransformations(
+	ctx *contract.ShapingContext,
+	cfg *Config,
+	pkgs model.Packages,
+	pkg *model.Package,
+	holder *model.CommentGroup,
+	m model.Annotation,
+	appendTransformer func(node model.Node, ts []Transformer),
+) error {
+	if matcherName := m.NamedArgs["matcher"]; matcherName != "" {
+		// Package + matcher mode: match all types in the target package.
+		return collectMatcherContextTransformations(
+			cfg, ctx.StructurePathResolver, pkgs, holder, m.Value(), matcherName, appendTransformer)
+	}
+
+	var resolveErr error
+	fqn, err := astx.ParseRelativeFQN(pkg.Package.PkgPath, m.Value(), func(pkgPath, typeName string) (replacement string, ok bool) {
+		resolvedPath, err := ctx.StructurePathResolver.ResolvePackagePath(pkgPath)
+		if err != nil {
+			resolveErr = err
+			return "", false
+		}
+		return resolvedPath, resolvedPath != pkgPath
+	})
+	if resolveErr != nil {
+		return fmt.Errorf("failed to resolve package path for context annotation %q: %w", m.Value(), resolveErr)
+	}
+	if err != nil {
+		return fmt.Errorf("failed to parse model FQN %q: %w", m.Value(), err)
+	}
+	t := pkgs.TypeByFQN(fqn)
+	if t == nil {
+		return fmt.Errorf("model type %s not found in packages", fqn)
+	}
+
+	ts, err := buildTransformers(cfg, holder)
+	if err != nil {
+		return fmt.Errorf("failed to build transformers for node %q: %w", holder.GetPosition(), err)
+	}
+	if len(ts) == 0 {
+		return fmt.Errorf("no transformers built for context type %s", fqn)
+	}
+	for _, tr := range ts {
+		tr.SetParams(holder.Params)
+	}
+
+	appendTransformer(t, ts)
 	return nil
 }
 
@@ -346,8 +437,6 @@ func collectMatcherContextTransformations(
 		return p.Path == pkgPath
 	})
 
-	fmt.Println("Collecting", pkgPath, " using matcher:", matcherName, targetPkg)
-
 	if !found {
 		return fmt.Errorf("package %q not found in inspected packages", pkgPath)
 	}
@@ -358,7 +447,6 @@ func collectMatcherContextTransformations(
 	}
 
 	for _, t := range targetPkg.Types {
-		fmt.Println("Checking type ", t.Name, " with FQN ", t.Spec.FQN) // Debug log to trace matcher evaluation
 		if !matcher.MatchRules(m.Matches, &t.Spec, t) {
 			continue
 		}
@@ -368,6 +456,9 @@ func collectMatcherContextTransformations(
 		}))
 		if err != nil {
 			return fmt.Errorf("failed to build transformers for matched type %q: %w", t.Name, err)
+		}
+		for _, tr := range ts {
+			tr.SetParams(comment.Params)
 		}
 		appendTransformer(t, ts)
 	}
@@ -725,6 +816,17 @@ func executeHandlers(ctx *contract.ShapingContext, cfg *Config) error {
 	return ctx.Notifications.Execute(ctx)
 }
 
+// isGroupOnlyAnnotation reports whether the annotation is only valid in free-floating
+// comment groups (it is consumed while collecting comment transformations and must
+// never reach a transformer).
+func isGroupOnlyAnnotation(name string) bool {
+	switch name {
+	case contract.OptionContext, contract.OptionParam, contract.OptionSlot, contract.OptionSlotAnnotations:
+		return true
+	}
+	return false
+}
+
 // buildTransformers constructs the list of transformers to apply to a given node based on its annotations and the provided configuration.
 // node can be either comming from model.Type (targeted), model.CommentGroup or any other model.Node that carries annotations
 func buildTransformers(cfg *Config, node model.Node) (transformers []Transformer, err error) {
@@ -776,6 +878,11 @@ func buildTransformers(cfg *Config, node model.Node) (transformers []Transformer
 				// skip macro annotations during transformer building —
 				// they are only for the expander to process, and should not be treated as transformation directives
 				continue
+			}
+			if isGroupOnlyAnnotation(annotation.Name) {
+				return nil, fmt.Errorf(
+					"%s at %s is only allowed in free-floating comment groups; separate it from the declaration with a blank line",
+					annotationOrigin(annotation), annotationLocation(annotation))
 			}
 			if lastTransformer == nil {
 				return nil, fmt.Errorf("unexpected annotation %q without a transformer", annotation.Name)

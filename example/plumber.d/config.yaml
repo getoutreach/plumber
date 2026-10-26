@@ -27,6 +27,36 @@ plumber.shape:
               name: plumber:output,
               args: ['{{ filename_suffixed "generated" }}'],
             }
+    # Composite macro: one invocation in a free-floating comment group generates
+    # code for several types passed as typed params. Usage:
+    #
+    #   // @example.model_bundle
+    #   // plumber:param "Model"  type=`"./".Worker`
+    #   // plumber:param "Filter" type=`"./".WorkerFilter`
+    #   //
+    #   // plumber:slot model
+    #   // plumber:comment "extra comment for the model"
+    - plumber.macro:
+        name: "@example.model_bundle"
+        doc:
+          description: >-
+            Derives a view of the model and a view of its filter in one go.
+          usage: '@example.model_bundle'
+        params:
+          - {name: Model, required: true, description: Model type to derive a view from}
+          - {name: Filter, description: Optional filter type to derive a view from}
+        slots:
+          - {name: model, description: Extra annotations of the model view derivation}
+        content: |
+          // plumber:context [[ .Params.Model.Spec.FQN ]]
+          // plumber:derive [[ .Params.Model.Name ]]View
+          // plumber:output [[ snakecase .Params.Model.Name ]]_view.go
+          // plumber:slot_annotations model
+          [[- if hasKey .Params "Filter" ]]
+          // plumber:context [[ .Params.Filter.Spec.FQN ]]
+          // plumber:derive [[ .Params.Filter.Name ]]View
+          // plumber:output [[ snakecase .Params.Filter.Name ]]_view.go
+          [[- end ]]
   mixins:
     - plumber.mixin:
         name: mixing.model.filtrable

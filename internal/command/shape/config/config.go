@@ -131,6 +131,32 @@ type PlumberMacroConfig struct {
 	// Options that will be advertised as available for use in macro content templates,
 	// allowing for dynamic behavior based on the presence of these options.
 	Options []OptionReferenceConfig `yaml:"options,omitempty"`
+
+	// Params declares the plumber:param entries the macro accepts. Params are
+	// provided in the free-floating comment group invoking the macro and exposed
+	// to templates as .Params (nested by dotted name).
+	Params []MacroParamConfig `yaml:"params,omitempty"`
+
+	// Slots declares the named extension points of the macro. Callers fill a slot
+	// with plumber:slot <name>; the macro body inserts the slot annotations at
+	// plumber:slot_annotations <name>.
+	Slots []MacroSlotConfig `yaml:"slots,omitempty"`
+}
+
+// MacroSlotConfig declares a named slot of a macro.
+type MacroSlotConfig struct {
+	Name        string `yaml:"name"`
+	Description string `yaml:"description,omitempty"`
+}
+
+// MacroParamConfig declares a typed parameter of a macro, provided by the caller
+// with plumber:param "<Name>" type=<FQN>.
+type MacroParamConfig struct {
+	// Name is the (dotted) parameter name, e.g. "Table.Model".
+	Name        string `yaml:"name"`
+	Description string `yaml:"description,omitempty"`
+	// Required reports an error when the caller does not provide the param.
+	Required bool `yaml:"required,omitempty"`
 }
 
 // AnnotationConfig represents a configuration for filtering nodes based on specific annotation names.

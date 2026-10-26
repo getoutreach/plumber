@@ -7,6 +7,7 @@ package shape
 
 import (
 	"fmt"
+	"maps"
 	"path"
 	"strings"
 
@@ -48,6 +49,10 @@ type Transformer interface {
 	// Validate(packager contract.Packager) error
 	// GetPosition() model.Position
 	GetOptions() model.Annotation
+	// SetParams sets the plumber:param values of the comment group the transformer
+	// was built from; GetParams returns them (never nil).
+	SetParams(params map[string]any)
+	GetParams() map[string]any
 	// Output() string
 	// GetName() string
 	// Mode() string
@@ -117,9 +122,26 @@ type BasicTransformer struct {
 	Options        model.Annotation
 	Annotations    model.Annotations
 
+	// Params holds the resolved plumber:param values (nested by dotted name) of the
+	// comment group the transformer was declared in.
+	Params map[string]any
+
 	// outputDefaulted is set when Validate had to add the default plumber:output
 	// because none was provided (annotation, macro or config).
 	outputDefaulted bool
+}
+
+// SetParams sets the plumber:param values of the transformer.
+func (t *BasicTransformer) SetParams(params map[string]any) {
+	t.Params = params
+}
+
+// GetParams returns the plumber:param values of the transformer (never nil).
+func (t *BasicTransformer) GetParams() map[string]any {
+	if t.Params == nil {
+		return map[string]any{}
+	}
+	return t.Params
 }
 
 func (t *BasicTransformer) GetName() string {
@@ -208,6 +230,13 @@ func (t *BasicTransformer) Expand(
 	if dir == "" || dir == "." {
 		dir = node.GetPackage().Dir
 	}
+
+	// Expose the group params as .Params to the annotation value templates.
+	scope = maps.Clone(scope)
+	if scope == nil {
+		scope = baserender.Scope{}
+	}
+	scope["Params"] = t.GetParams()
 
 	annotations, err := expand.TransformerAnnotations(ctx.StructurePathResolver, node, dir, t.Annotations, scope, singularNames)
 	if err != nil {

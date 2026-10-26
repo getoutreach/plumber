@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"maps"
 	"path"
+	"regexp"
 	"strings"
 	"text/template"
 
@@ -80,8 +81,33 @@ type outputTemplateData struct {
 	Dir      string
 }
 
+// earlyActionRe matches an early [[ ]] template action in macro content.
+var earlyActionRe = regexp.MustCompile(`\[\[.*?\]\]`)
+
+// staticMacroContent makes macro content parseable without rendering it: early
+// [[ ]] actions are replaced by a placeholder value and lines consisting only of
+// actions (e.g. [[- if ... ]] / [[- end ]]) are dropped. The result is only suitable
+// for introspection (annotation names), not for expansion.
+func staticMacroContent(content string) string {
+	if !strings.Contains(content, earlyLeftDelim) {
+		return content
+	}
+	lines := strings.Split(content, "\n")
+	out := lines[:0]
+	for _, l := range lines {
+		if strings.Contains(l, earlyLeftDelim) && strings.TrimSpace(earlyActionRe.ReplaceAllString(l, "")) == "" {
+			continue
+		}
+		out = append(out, earlyActionRe.ReplaceAllString(l, "_"))
+	}
+	return strings.Join(out, "\n")
+}
+
+// MacroConfig appends the annotations of the macro content to its annotation list for
+// introspection (describe). Early [[ ]] templates are not rendered (no invocation data is
+// available); their actions are replaced by placeholders.
 func MacroConfig(macro *config.PlumberMacroConfig) {
-	annotations := inspect.ParseAnnotationsCommented(macro.Content)
+	annotations := inspect.ParseAnnotationsCommented(staticMacroContent(macro.Content))
 	annotations = lo.Map(annotations, func(a model.Annotation, _ int) model.Annotation {
 		// We want to preserve the original Args and NamedArgs of the macro annotation on the
 		// implied annotations so that they can be used as template data in the deferred expansion stage.
@@ -105,15 +131,17 @@ func MacroConfig(macro *config.PlumberMacroConfig) {
 // entry-point annotations like plumber:derive or plumber:shape.
 // Macro invocation arguments are validated against the macro's schema (if defined)
 // before expansion.
-func Macros(pkgs []*model.Package, macros []config.MacroConfig) error {
+//
+// For free-floating comment groups the plumber:param annotations are resolved first
+// (resolver is used for structure package paths); the resolved params are stored on
+// the comment group, exposed to [[ ]] templates of macro content as .Params and
+// validated against the params declared by the invoked macros.
+func Macros(resolver contract.StructurePathResolver, pkgs []*model.Package, macros []config.MacroConfig) error {
 	macroMap := make(map[string]*config.PlumberMacroConfig, len(macros))
 	for i := range macros {
 		if macros[i].PlumberMacro != nil {
 			macroMap[macros[i].PlumberMacro.Name] = macros[i].PlumberMacro
 		}
-	}
-	if len(macroMap) == 0 {
-		return nil
 	}
 
 	// Pre-compile JSON Schemas for macros that define them so that invocation
@@ -123,39 +151,56 @@ func Macros(pkgs []*model.Package, macros []config.MacroConfig) error {
 		return fmt.Errorf("compiling macro schemas: %w", err)
 	}
 
+	expandNode := func(pkg *model.Package, node model.Node, anns model.Annotations) (model.Annotations, error) {
+		if slot := anns.Find(contract.OptionSlot); slot != nil {
+			return nil, fmt.Errorf("%s at %s is only allowed in free-floating comment groups",
+				contract.OptionSlot, node.GetPosition())
+		}
+		expanded, _, err := expandAnnotations(pkg, node, anns, macroMap, macroSchemas, nil, nil)
+		return expanded, err
+	}
+
 	for _, pkg := range pkgs {
 		for _, typ := range pkg.Types {
-			anns, err := Annotations(pkg, typ.TypeNode.Annotations, macroMap, macroSchemas)
+			anns, err := expandNode(pkg, typ, typ.TypeNode.Annotations)
 			if err != nil {
 				return err
 			}
 			typ.TypeNode.Annotations = anns
 		}
 		for _, fun := range pkg.Functions {
-			anns, err := Annotations(pkg, fun.TypeNode.Annotations, macroMap, macroSchemas)
+			anns, err := expandNode(pkg, fun, fun.TypeNode.Annotations)
 			if err != nil {
 				return err
 			}
 			fun.TypeNode.Annotations = anns
 		}
 		for _, v := range pkg.Vars {
-			anns, err := Annotations(pkg, v.TypeNode.Annotations, macroMap, macroSchemas)
+			anns, err := expandNode(pkg, v, v.TypeNode.Annotations)
 			if err != nil {
 				return err
 			}
 			v.TypeNode.Annotations = anns
 		}
 		for _, c := range pkg.Consts {
-			anns, err := Annotations(pkg, c.TypeNode.Annotations, macroMap, macroSchemas)
+			anns, err := expandNode(pkg, c, c.TypeNode.Annotations)
 			if err != nil {
 				return err
 			}
 			c.TypeNode.Annotations = anns
 		}
 		for _, comment := range pkg.Comments {
-			anns, err := Annotations(pkg, comment.Annotations, macroMap, macroSchemas)
+			params, names, err := ResolveParams(resolver, pkgs, pkg, comment.Annotations)
 			if err != nil {
-				return err
+				return fmt.Errorf("comment group at %s: %w", comment.GetPosition(), err)
+			}
+			comment.Params = params
+			anns, invoked, err := expandAnnotations(pkg, comment, comment.Annotations, macroMap, macroSchemas, params, names)
+			if err != nil {
+				return fmt.Errorf("comment group at %s: %w", comment.GetPosition(), err)
+			}
+			if err := validateUnknownParams(invoked, names); err != nil {
+				return fmt.Errorf("comment group at %s: %w", comment.GetPosition(), err)
 			}
 			comment.Annotations = anns
 		}
@@ -200,8 +245,40 @@ func Annotations(
 	pkg *model.Package, annotations model.Annotations, macroMap map[string]*config.PlumberMacroConfig,
 	schemas map[string]*validate.CompiledSchema,
 ) (model.Annotations, error) {
-	_ = pkg
-	var expanded model.Annotations
+	expanded, _, err := expandAnnotations(pkg, nil, annotations, macroMap, schemas, nil, nil)
+	return expanded, err
+}
+
+// expandAnnotations implements Annotations for a node holding the annotations. It
+// additionally renders macro content with the early [[ ]] delimiters (data: .Params,
+// .Source, .Package and .Type = node), validates the provided params against each
+// invoked macro's declaration and returns the invoked macros.
+func expandAnnotations(
+	pkg *model.Package, node model.Node, annotations model.Annotations, macroMap map[string]*config.PlumberMacroConfig,
+	schemas map[string]*validate.CompiledSchema, params map[string]any, paramNames []string,
+) (model.Annotations, []*config.PlumberMacroConfig, error) {
+	return expandAnnotationsNested(pkg, node, annotations, macroMap, schemas, params, paramNames, nil)
+}
+
+// maxMacroDepth limits the nesting of macros invoking other macros.
+const maxMacroDepth = 16
+
+// expandAnnotationsNested expands macro invocations recursively: annotations implied by a
+// macro (its annotations list and rendered content) may invoke other macros, which are
+// expanded in place. stack holds the names of the macros currently being expanded and is
+// used to detect cycles.
+func expandAnnotationsNested(
+	pkg *model.Package, node model.Node, annotations model.Annotations, macroMap map[string]*config.PlumberMacroConfig,
+	schemas map[string]*validate.CompiledSchema, params map[string]any, paramNames []string, stack []string,
+) (model.Annotations, []*config.PlumberMacroConfig, error) {
+	var (
+		expanded model.Annotations
+		invoked  []*config.PlumberMacroConfig
+	)
+	annotations, slots, err := collectSlots(annotations, macroMap)
+	if err != nil {
+		return nil, nil, err
+	}
 	for i := range annotations {
 		ann := annotations[i]
 		macro, ok := macroMap[ann.Name]
@@ -210,13 +287,27 @@ func Annotations(
 		if !ok {
 			continue
 		}
+		if err := validateSlots(macro, slots[i]); err != nil {
+			return nil, nil, err
+		}
+		if lo.Contains(stack, macro.Name) {
+			return nil, nil, fmt.Errorf("macro cycle: %s -> %s", strings.Join(stack, " -> "), macro.Name)
+		}
+		if len(stack) >= maxMacroDepth {
+			return nil, nil, fmt.Errorf("macro nesting exceeds %d levels: %s -> %s",
+				maxMacroDepth, strings.Join(stack, " -> "), macro.Name)
+		}
+		invoked = append(invoked, macro)
 
 		// Validate macro invocation arguments against the macro's JSON Schema
 		// before expanding. This catches invalid arguments early.
 		if cs, hasSchema := schemas[ann.Name]; hasSchema {
 			if err := validate.Annotation(ann, cs); err != nil {
-				return nil, fmt.Errorf("macro %q: %w", ann.Name, err)
+				return nil, nil, fmt.Errorf("macro %q: %w", ann.Name, err)
 			}
+		}
+		if err := validateMacroParams(macro, paramNames); err != nil {
+			return nil, nil, err
 		}
 
 		// Capture a stable pointer to the triggering annotation that subsequent
@@ -224,10 +315,26 @@ func Annotations(
 		// referent's lifetime is independent of the input slice's storage.
 		trigger := ann
 
-		var annotations model.Annotations
+		var contentAnnotations model.Annotations
 		if macro.Content != "" {
-			annotations = inspect.ParseAnnotationsCommented(macro.Content)
-			annotations = lo.Map(annotations, func(a model.Annotation, _ int) model.Annotation {
+			if params == nil {
+				params = map[string]any{}
+			}
+			var holder any
+			if node != nil {
+				holder = node
+			}
+			content, err := renderMacroContent(macro.Name, macro.Content, earlyTemplateData{
+				Params:  params,
+				Source:  &sourceAnnotationData{Args: ann.Args, NamedArgs: model.NamedArgsTemplateData(ann.NamedArgs)},
+				Package: packageTemplateData(pkg),
+				Type:    holder,
+			})
+			if err != nil {
+				return nil, nil, err
+			}
+			contentAnnotations = inspect.ParseAnnotationsCommented(content)
+			contentAnnotations = lo.Map(contentAnnotations, func(a model.Annotation, _ int) model.Annotation {
 				// We want to preserve the original Args and NamedArgs of the macro annotation on the
 				// implied annotations so that they can be used as template data in the deferred expansion stage.
 				return model.NewAnnotation(
@@ -240,19 +347,34 @@ func Annotations(
 			})
 		}
 
+		var implied model.Annotations
 		for _, macroAnn := range macro.Annotations {
-			a := model.NewAnnotation(
+			implied = append(implied, model.NewAnnotation(
 				macroAnn.Name, macroAnn.Args,
 				model.WithNamedArgs(macroAnn.NamedArgs),
 				model.WithImpliedBy(trigger),
 				model.WithSource(ann.Source),
 				model.WithDocLine(ann.DocLine),
-			)
-			expanded = append(expanded, a)
+			))
 		}
-		expanded = append(expanded, annotations...)
+		implied = append(implied, contentAnnotations...)
+
+		// Route the caller's slot annotations into the macro body.
+		implied, err := fillSlots(macro, implied, slots[i])
+		if err != nil {
+			return nil, nil, err
+		}
+
+		// Nested macros: implied annotations may invoke other macros.
+		nested, nestedInvoked, err := expandAnnotationsNested(
+			pkg, node, implied, macroMap, schemas, params, paramNames, append(append([]string{}, stack...), macro.Name))
+		if err != nil {
+			return nil, nil, err
+		}
+		expanded = append(expanded, nested...)
+		invoked = append(invoked, nestedInvoked...)
 	}
-	return expanded, nil
+	return expanded, invoked, nil
 }
 
 // expandTemplateSlice applies template expansion to each element in a string

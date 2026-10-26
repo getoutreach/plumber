@@ -1,0 +1,16 @@
+package model
+
+// plumber:context `"../entity".Filter_Article`
+// @jet.query table=Article
+// plumber:scope "Adapter" type=`"./".Article`
+//
+// plumber:context `"./".Article`
+// @jet.schema table=Article
+// plumber:scope "Domain" type=`"../entity".Article`
+// plumber:ignore columns
+//
+// plumber:context `"./".ArticleVersioned`
+// @jet.schema table=ArticleVersioned
+
+// Placeholder keeps the comment group above detached from any declaration.
+var Placeholder = 1

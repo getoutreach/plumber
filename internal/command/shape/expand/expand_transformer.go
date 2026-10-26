@@ -137,3 +137,20 @@ func toOutputTemplateData(fileName string) outputTemplateData {
 		Dir:      dir,
 	}
 }
+
+// ContextAnnotation expands the {{ }} templates of a plumber:context annotation of a
+// free-floating comment group before its target type is resolved. The template data
+// exposes .Params (the group params), .Source (arguments of the macro that implied the
+// annotation, if any), .Package (package of the comment group) and .Type (the comment
+// group itself); .Name and .Output are not meaningful since the target is not known yet.
+func ContextAnnotation(
+	structurePathResolver contract.StructurePathResolver,
+	node model.Node,
+	ann model.Annotation,
+	params map[string]any,
+) (model.Annotation, error) {
+	if params == nil {
+		params = map[string]any{}
+	}
+	return expandAnnotationValue(structurePathResolver, render.Scope{"Params": params}, node, node.GetPackage(), ann, "", "", "")
+}

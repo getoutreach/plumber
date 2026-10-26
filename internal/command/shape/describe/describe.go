@@ -32,12 +32,27 @@ type Description struct {
 
 // MacroDescription describes a single registered macro.
 type MacroDescription struct {
-	Name      string                `json:"name" yaml:"name"`
-	Doc       DocDescription        `json:"doc" yaml:"doc"`
-	Metadata  MetadataDescription   `json:"metadata" yaml:"metadata"`
-	Schema    *SchemaDescription    `json:"schema,omitempty" yaml:"schema,omitempty"`
-	Options   []string              `json:"options,omitempty" yaml:"options,omitempty"`
-	Structure *StructureDescription `json:"structure,omitempty" yaml:"structure,omitempty"`
+	Name      string                  `json:"name" yaml:"name"`
+	Doc       DocDescription          `json:"doc" yaml:"doc"`
+	Metadata  MetadataDescription     `json:"metadata" yaml:"metadata"`
+	Schema    *SchemaDescription      `json:"schema,omitempty" yaml:"schema,omitempty"`
+	Options   []string                `json:"options,omitempty" yaml:"options,omitempty"`
+	Params    []MacroParamDescription `json:"params,omitempty" yaml:"params,omitempty"`
+	Slots     []MacroSlotDescription  `json:"slots,omitempty" yaml:"slots,omitempty"`
+	Structure *StructureDescription   `json:"structure,omitempty" yaml:"structure,omitempty"`
+}
+
+// MacroSlotDescription describes a slot declared by a macro.
+type MacroSlotDescription struct {
+	Name        string `json:"name" yaml:"name"`
+	Description string `json:"description,omitempty" yaml:"description,omitempty"`
+}
+
+// MacroParamDescription describes a plumber:param declared by a macro.
+type MacroParamDescription struct {
+	Name        string `json:"name" yaml:"name"`
+	Description string `json:"description,omitempty" yaml:"description,omitempty"`
+	Required    bool   `json:"required,omitempty" yaml:"required,omitempty"`
 }
 
 // OptionDescription describes a single registered annotation option.
@@ -202,6 +217,12 @@ func buildMacros(
 			Schema:    buildSchema(pm.Schema),
 			Options:   buildOptionRefs(pm.Options),
 			Structure: buildStructure(pm.Structure, resolver),
+		}
+		for _, p := range pm.Params {
+			md.Params = append(md.Params, MacroParamDescription{Name: p.Name, Description: p.Description, Required: p.Required})
+		}
+		for _, sl := range pm.Slots {
+			md.Slots = append(md.Slots, MacroSlotDescription{Name: sl.Name, Description: sl.Description})
 		}
 		result = append(result, md)
 	}

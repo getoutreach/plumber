@@ -132,6 +132,9 @@ type (
 		Annotations Annotations `json:"annotations,omitempty" yaml:"annotations,omitempty"`
 		Position    Position
 		Package     *Package `json:"-" yaml:"-"`
+		// Params holds the resolved plumber:param values of the group, nested by
+		// dotted name (leaves are *Type). Populated during macro expansion.
+		Params map[string]any `json:"-" yaml:"-"`
 	}
 
 	// TypeSpec represents the specification of a type, including its kind (struct, interface, func, etc.),
@@ -572,6 +575,7 @@ func (n *CommentGroup) FilterAnnotations(expressions ...func(a Annotation) bool)
 		Annotations: aa,
 		Position:    n.Position,
 		Package:     n.Package,
+		Params:      n.Params,
 	}
 }
 

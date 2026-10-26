@@ -49,6 +49,32 @@ func writeMacros(b *strings.Builder, macros []MacroDescription) {
 		if m.Schema != nil {
 			writeSchemaSection(b, m.Schema)
 		}
+		if len(m.Params) > 0 {
+			b.WriteString("**Params** (`plumber:param \"<Name>\" type=<FQN>`):\n\n")
+			for _, p := range m.Params {
+				req := ""
+				if p.Required {
+					req = " (required)"
+				}
+				fmt.Fprintf(b, "- `%s`%s", p.Name, req)
+				if p.Description != "" {
+					fmt.Fprintf(b, " — %s", p.Description)
+				}
+				b.WriteString("\n")
+			}
+			b.WriteString("\n")
+		}
+		if len(m.Slots) > 0 {
+			b.WriteString("**Slots** (`plumber:slot <name>`):\n\n")
+			for _, sl := range m.Slots {
+				fmt.Fprintf(b, "- `%s`", sl.Name)
+				if sl.Description != "" {
+					fmt.Fprintf(b, " — %s", sl.Description)
+				}
+				b.WriteString("\n")
+			}
+			b.WriteString("\n")
+		}
 		if len(m.Options) > 0 {
 			b.WriteString("**Options:**\n\n")
 			for _, o := range m.Options {

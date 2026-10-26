@@ -282,6 +282,7 @@ func runTransformations(
 			if err := inflateCustomScope(ctx, t.Transformer, pkgs, scope); err != nil {
 				return err
 			}
+			scope["Params"] = t.Transformer.GetParams()
 			scope["Subject"] = view.Annotable{
 				Annotations: t.Transformer.GetAnnotations(),
 			}
@@ -362,6 +363,8 @@ func dependsOnSatisfied(ctx *contract.ShapingContext, transformer Transformer, n
 func inflateCustomScope(ctx *contract.ShapingContext, transformer Transformer, pkgs []*model.Package, scope baserender.Scope) error {
 	scopeAnnotations := transformer.GetAnnotations().FindAll(contract.OptionScope)
 	if len(scopeAnnotations) == 0 {
+		// Reset so that values of a previous transformation sharing the scope do not leak.
+		scope["Custom"] = map[string]any{}
 		return nil
 	}
 	custom := make(map[string]any)

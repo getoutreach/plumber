@@ -116,10 +116,39 @@ These refine the behaviour of the active transformation.
 | `plumber:field_wrapper` | `<wrapper-name>` | Apply a type wrapper (defined in config) to each included field's type. |
 | `plumber:receiver` | `<ReceiverType>` | Override the receiver type for generated methods. |
 | `plumber:comment` | `<text>` | Append a comment to the generated declaration. |
-| `plumber:context` | `<pkg/Type>` | Used in **package-level comments** to point the transformation at a specific model type (fully qualified). |
+| `plumber:context` | `<pkg/Type>` | Used in **free-floating comment groups** to point the transformations following it at a specific model type (fully qualified). A group may contain several contexts; see [Multiple contexts](#multiple-contexts). Rejected on declarations. |
 | `plumber:scope` | `"<Name>" type="<FQN>" \| value="<VALUE>"` | Inject a resolved type into the template scope under `.Scope.Custom.<Name>`. Can be specified multiple times. |
 | `plumber:depends_on` | `<FQN>` | Skip the entire transformation when the referenced type cannot be resolved in the inspected packages. Can be specified multiple times — every dependency must resolve. |
 | `plumber:notify` | `<handler> [key=value ...]` | Trigger a named handler at the end of the shape run. Named arguments are aggregated across all notifications targeting the same handler and passed to the handler's command template. |
+
+### Multiple contexts
+
+`plumber:context` is only valid in a **free-floating comment group** (one not attached to a
+declaration); on a declaration — directly or through a macro — it is an error. A group may
+contain several contexts. Each `plumber:context` starts a segment that applies to the
+transformations following it, up to the next `plumber:context`:
+
+```go
+// plumber:context "./".Worker
+// plumber:shape
+// plumber:template describe
+// plumber:output worker_describe.go
+//
+// plumber:context "./".Job
+// plumber:shape
+// plumber:template describe
+// plumber:output job_describe.go
+```
+
+Modifiers attach to the nearest transformation above them, as everywhere else. A
+transformation placed before the first `plumber:context` of a group has no target and is
+an error.
+
+A context can come from a macro and its value may be a template: `[[ ]]` in macro content
+(see [Macro content templates](#macro-content-templates--)) or a quoted `{{ }}` value,
+which is expanded with `.Params`, `.Source`, `.Package` and `.Type` (the comment group)
+before the target is resolved. One macro can therefore produce several context segments,
+see [Macro params](#macro-params) and [Slots](#slots).
 
 ---
 
@@ -893,6 +922,117 @@ This expands to `plumber:derive Widget` + `plumber:output generated.go`, produci
 Strings that do not contain `{{` are passed through unchanged, so plain literal
 annotation values incur no template overhead. Template errors (e.g. referencing a
 missing key) cause a hard failure and abort the pipeline.
+
+### Macro content templates (`[[ ]]`)
+
+The `content:` of a macro is rendered as a Go template with the **early delimiters
+`[[ ]]`** when the macro is expanded — before the target type is known — and only then
+parsed into annotations. This allows `if`/`range` and building annotation values from
+params and invocation arguments. `{{ }}` templates are left untouched and expanded later
+against the target type, as described above.
+
+| Field | Description |
+|---|---|
+| `.Params` | Typed params of the invoking comment group (see [Macro params](#macro-params)) |
+| `.Source.Args` / `.Source.NamedArgs` | Arguments of the macro invocation (`NamedArgs` works with `dig`) |
+| `.Package.Name` / `.Package.Path` | Package where the macro is written |
+| `.Type` | The node holding the invocation (the comment group, or the declaration) |
+
+Sprig and plumber generic functions are available. Annotation arguments are split on
+whitespace, so a `{{ }}` value containing spaces must be quoted in content
+(`` plumber:output `{{ snakecase .Type.Name }}.go` ``); `[[ ]]` is rendered before parsing
+and needs no quoting.
+
+### Macro params
+
+Macros can declare typed params. The caller provides them in the **free-floating comment
+group** invoking the macro:
+
+```go
+// @blue.database.jet.article_bundle
+// plumber:param "Table.Model"    type=`"structure:adapter.outbound.database.jet.pgsql.model".Article`
+// plumber:param "Table.Revision" type=`"structure:adapter.outbound.database.jet.pgsql.model".ArticleVersioned`
+// plumber:param "Entity.Model"   type=`"structure:domain.entity".Article`
+// plumber:param "Entity.Filter"  type=`"structure:domain.entity".Filter_Article`
+```
+
+```yaml
+macros:
+  - plumber.macro:
+      name: "@blue.database.jet.article_bundle"
+      params:
+        - { name: Table.Model, required: true, description: Table model }
+        - { name: Table.Revision, required: true }
+        - { name: Entity.Model, required: true }
+        - { name: Entity.Filter, required: true }
+```
+
+- Each `type=` FQN (relative `./`, `../` and `structure:` paths supported) must resolve
+  to an inspected type; the param value is the `*model.Type`
+  (`.Params.Table.Model.Name`, `.Params.Table.Model.Spec.FQN`, `.Struct.Fields`, ...).
+- Dotted names are nested: `.Params.Table.Model`, `dig "Table" "Model" nil .Params`.
+- Params are available in macro content (`[[ .Params... ]]`), in annotation values
+  expanded later (`{{ .Params... }}`) and in render templates (`$.Scope.Params`).
+- A missing required param, a param no invoked macro declares (when any of them declares
+  params), a duplicate or an unresolvable type is an error.
+- `plumber:param` is only allowed in free-floating comment groups; its position within
+  the group does not matter.
+
+### Nested macros
+
+Annotations produced by a macro (its `annotations` list and rendered `content`) may invoke
+other macros; they are expanded recursively. Use `[[ ]]` to pass values down — the inner
+macro sees the rendered arguments as its `.Source`. Cycles (`@a -> @b -> @a`) and nesting
+deeper than 16 levels are errors, and required params are checked for nested macros too.
+
+### Slots
+
+Slots route extra annotations from the caller into a specific place of a macro (e.g. into
+one of its nested macros). The macro declares its slots and marks where their annotations
+go with `plumber:slot_annotations <name>`; the caller fills them with `plumber:slot <name>`:
+
+```yaml
+- plumber.macro:
+    name: "@blue.database.jet.article_bundle"
+    slots:
+      - { name: schema, description: Extra annotations of the table schema }
+    content: |
+      // plumber:context [[ .Params.Entity.Filter.Spec.FQN ]]
+      // @blue.database.jet.entity_query_adapter table=[[ .Params.Table.Model.Name ]]
+      // plumber:depends_on [[ .Params.Entity.Filter.Spec.FQN ]]
+      // plumber:scope "Adapter" type=[[ .Params.Table.Model.Spec.FQN ]]
+      //
+      // plumber:context [[ .Params.Table.Model.Spec.FQN ]]
+      // @blue.database.jet.schema table=[[ .Params.Table.Model.Name ]]
+      // plumber:scope "Domain" type=[[ .Params.Entity.Model.Spec.FQN ]]
+      // plumber:slot_annotations schema
+      //
+      // plumber:context [[ .Params.Table.Revision.Spec.FQN ]]
+      // @blue.database.jet.schema_versioned
+```
+
+```go
+// @blue.database.jet.article_bundle
+// plumber:param ...
+//
+// plumber:slot schema
+// plumber:ignore columns
+```
+
+Rules:
+
+- A slot section starts at `plumber:slot <name>` and runs up to the next `plumber:slot`,
+  the next macro invocation, the next `plumber:context` or the end of the group; it belongs
+  to the nearest macro invocation above. Put slot sections last in the caller's group.
+- The inserted annotations follow the usual rule and attach to the nearest transformation
+  above `plumber:slot_annotations` in the macro body. They stay the caller's annotations
+  (no `.Source` of the macro).
+- Using a slot the macro does not declare — on either side — is an error. An unfilled slot
+  inserts nothing; filling a slot twice appends. `plumber:param` is not allowed in a slot.
+- To forward a slot into a nested macro, place `plumber:slot <inner>` followed by
+  `plumber:slot_annotations <outer>` right after the nested invocation in the body.
+- `plumber:slot` / `plumber:slot_annotations` are only allowed in free-floating comment
+  groups.
 
 ### Macros vs mixins
 

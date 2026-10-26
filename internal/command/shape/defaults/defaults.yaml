@@ -31,13 +31,16 @@ plumber.shape:
             description: Template group identifier to exclude from rendering.
 
     - name: "plumber:context"
-      singular: true
       doc:
         description: >-
           Specifies the context for the transformation. Supports two modes:
           single type (plumber:context "pkg/path".TypeName) targeting a single
           type by FQN, and package matcher (plumber:context pkg/path matcher=<name>)
           targeting all types in the package that match the named matcher's rules.
+          Only allowed in free-floating comment groups (also when produced by a
+          macro). A comment group may contain several plumber:context annotations;
+          each one applies to the transformations following it up to the next
+          plumber:context.
       schema:
         positional:
           type: array
@@ -56,6 +59,72 @@ plumber.shape:
               description: >-
                 Name of a configured matcher to apply against all types in the
                 target package. Required for package-matcher mode.
+
+    - name: "plumber:param"
+      doc:
+        description: >-
+          Declares a typed parameter of the macros invoked in the same
+          free-floating comment group. The type FQN supports relative ("./") and
+          structure ("structure:...") package paths and must resolve to an
+          inspected type. Dotted names are nested, so params are available as
+          .Params.<A>.<B> in macro content ([[ ]]) and annotation value ({{ }})
+          templates, and as $.Scope.Params in render templates. Only allowed in
+          free-floating comment groups; position within the group does not matter.
+        usage: 'plumber:param "Table.Model" type=`"structure:adapter.model".Article`'
+      schema:
+        positional:
+          type: array
+          minItems: 1
+          maxItems: 1
+          items:
+            type: string
+            description: Dotted param name, e.g. "Table.Model".
+        named:
+          type: object
+          required:
+            - type
+          properties:
+            type:
+              type: string
+              description: FQN of the param type.
+
+    - name: "plumber:slot"
+      doc:
+        description: >-
+          Caller side of a macro slot. The annotations following plumber:slot
+          <name> (up to the next plumber:slot, the next macro invocation, the next
+          plumber:context or the end of the comment group) are routed into the
+          named slot of the nearest macro invocation above and inserted where the
+          macro body has plumber:slot_annotations <name>. The slot must be declared
+          by the macro. plumber:param is not allowed inside a slot. Only allowed in
+          free-floating comment groups.
+        usage: 'plumber:slot schema'
+      schema:
+        positional:
+          type: array
+          minItems: 1
+          maxItems: 1
+          items:
+            type: string
+            description: Slot name declared by the macro.
+
+    - name: "plumber:slot_annotations"
+      doc:
+        description: >-
+          Definition side of a macro slot, used in macro content. Replaced by the
+          annotations the caller routed into the named slot (nothing when the slot
+          was not filled). The slot must be declared in the macro's slots list.
+          Placing it after a nested macro invocation's plumber:slot forwards the
+          caller's annotations into the nested macro's slot.
+        usage: 'plumber:slot_annotations schema'
+      schema:
+        positional:
+          type: array
+          minItems: 1
+          maxItems: 1
+          items:
+            type: string
+            description: Slot name declared by the macro.
 
     - name: "plumber:comment"
       singular: true

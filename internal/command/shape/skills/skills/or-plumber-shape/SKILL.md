@@ -210,9 +210,12 @@ Use `plumber:context` when:
 - You want one comment group to fan out across many types in a package
   via a matcher.
 
-Each `plumber:context` block is parsed independently — multiple
-context groups can coexist in the same file (or across files in the
-same package).
+Each `plumber:context` starts a segment that applies to the
+transformations following it up to the next `plumber:context`, so one
+comment group may target several types. A transformation before the
+first context is an error. `plumber:context` is only allowed in
+free-floating comment groups — also when it comes from a macro — and is
+rejected on declarations.
 
 The schema of `plumber:context` (positional argument, `matcher=` named
 arg) is documented in `or-plumber-shape-annotations`.
@@ -371,6 +374,25 @@ type Order struct { ... }
 `.Source.NamedArgs` is a `map[string]any` (values are strings). Accessing a
 missing key fails (`missingkey=error`); read optional arguments with sprig
 `dig`: `{{ dig "file" "generated.go" .Source.NamedArgs }}`.
+
+Composite macros (one invocation generating code for several types):
+
+- **`content:` is rendered with `[[ "[[" ]] ]]`** at expansion time (`.Params`,
+  `.Source`, `.Package`, `.Type` = the holder) — use it for `if`/`range`
+  and to build values; `{{ }}` stays lazy against the target type
+  (quote `{{ }}` values containing spaces).
+- **Typed params**: declare `params:` on the macro; the caller writes
+  `plumber:param "Table.Model" type=<FQN>` in the free-floating group.
+  Values are `*model.Type`, nested by dotted name: `.Params.Table.Model`
+  (macro templates) and `$.Scope.Params` (render templates).
+- **Several `plumber:context`** in the body produce several segments.
+- **Nested macros** in the body are expanded recursively (cycles error).
+- **Slots**: declare `slots:`; the body marks `plumber:slot_annotations
+  <name>`, the caller routes extra annotations with `plumber:slot <name>`
+  (section ends at the next slot, macro invocation, context or end of
+  group — put slot sections last).
+
+See `docs/shape.md` (Macro params, Nested macros, Slots).
 
 ### Mixins
 
