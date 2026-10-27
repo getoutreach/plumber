@@ -22,6 +22,11 @@ type FileConfig struct {
 // cache directory, template sources, mixins, and type wrappers.
 type Config struct {
 	WorkingDirs []string `yaml:"workingDirs,omitempty"`
+	// MaxPasses limits the passes of the shape cascade: transformations skipped because a
+	// plumber:depends_on dependency (or plumber:context target) did not exist are retried
+	// after re-inspecting the generated code. 0 selects the default (5); 1 disables the
+	// cascade.
+	MaxPasses int `yaml:"maxPasses,omitempty"`
 
 	StructureConfig      config.StructureConfig              `yaml:"structure,omitempty"`
 	StructureDefinitions *config.StructureDefinitions        `yaml:"-"`
@@ -64,6 +69,7 @@ func (c *Config) MergeShape(other *Config, initial bool) {
 	if initial {
 		c.StructureConfig = other.StructureConfig
 		c.WorkingDirs = append(c.WorkingDirs, other.WorkingDirs...)
+		c.MaxPasses = other.MaxPasses
 		c.Handlers = append(c.Handlers, other.Handlers...)
 	}
 	// Note: Handler configs are not merged due to security implications of executing arbitrary commands

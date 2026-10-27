@@ -46,6 +46,9 @@ func RunCommand(name string, run func(*cli.Context, *contract.ShapingContext, *s
 		shapeConfig := *cfg
 
 		shapeConfig.Interactive = c.Bool("interactive")
+		if c.IsSet("max-passes") {
+			shapeConfig.MaxPasses = c.Int("max-passes")
+		}
 
 		shapeConfig.Handlers = expand.Handlers(shapeConfig.Handlers)
 

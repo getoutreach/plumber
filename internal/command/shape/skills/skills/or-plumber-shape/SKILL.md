@@ -162,6 +162,16 @@ Use the **`or-plumber-shape-annotations`** skill to inspect the
 catalog (option names, YAML schemas, registered macros). Do not rely on
 memory — registered annotations vary by project.
 
+`plumber:depends_on` cascades within one run: `plumber shape` runs in
+passes, and after a pass that generated code while some transformations
+were skipped (unmet `plumber:depends_on`, or a `plumber:context` target
+that does not exist yet) the packages are re-inspected and only those
+skipped / newly discovered transformations run again. Limit with
+`plumber.shape.maxPasses` or `plumber shape --max-passes N` (default 5,
+`1` disables). Generated code must compile for re-inspection to succeed.
+A single run is enough — do not run `plumber shape` repeatedly to resolve
+dependencies.
+
 ## Detached annotations via `plumber:context`
 
 By default, an entry-point annotation block lives on the source type's

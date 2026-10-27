@@ -287,17 +287,8 @@ func runTransformations(
 				Annotations: t.Transformer.GetAnnotations(),
 			}
 
-			// Skip the entire transformation when any plumber:depends_on dependency cannot
-			// be resolved in the inspected packages. This allows transformers to opt out
-			// gracefully when their required collaborators are absent (e.g. an optional
-			// adapter package that hasn't been generated yet).
-			satisfied, err := dependsOnSatisfied(ctx, t.Transformer, t.Node, pkgs)
-			if err != nil {
-				return fmt.Errorf("error evaluating plumber:depends_on for transformer %q: %w", t.Transformer.GetName(), err)
-			}
-			if !satisfied {
-				return nil
-			}
+			// plumber:depends_on is evaluated before rendering by executeTransformations,
+			// so only transformations whose dependencies resolve reach this point.
 
 			ignores := state.Ignores
 			if ignores == nil {
@@ -329,33 +320,28 @@ func runTransformations(
 	return output, ok
 }
 
-// dependsOnSatisfied evaluates every plumber:depends_on annotation on the transformer
-// and reports whether all referenced FQNs resolve to a type within the inspected
-// packages. The boolean result is true when every dependency resolves (or when no
-// (missing argument or invalid FQN), mirroring the behavior of inflateCustomScope.
-func dependsOnSatisfied(ctx *contract.ShapingContext, transformer Transformer, node model.Node, pkgs []*model.Package) (bool, error) {
-	dependsOn := transformer.GetAnnotations().FindAll(contract.OptionDependsOn)
-	if len(dependsOn) == 0 {
-		return true, nil
-	}
-	for _, da := range dependsOn {
+// unmetDependency evaluates every plumber:depends_on annotation on the transformer and
+// returns the FQN of the first dependency that does not resolve to a type within the
+// inspected packages, or "" when every dependency resolves (or none is declared). An
+// error is returned for malformed annotations (missing argument or invalid FQN),
+// mirroring the behavior of inflateCustomScope.
+func unmetDependency(ctx *contract.ShapingContext, transformer Transformer, pkgs []*model.Package) (string, error) {
+	for _, da := range transformer.GetAnnotations().FindAll(contract.OptionDependsOn) {
 		fqnStr := da.Value()
 		if fqnStr == "" {
-			return false, fmt.Errorf("plumber:depends_on annotation requires a type FQN argument")
+			return "", fmt.Errorf("plumber:depends_on annotation requires a type FQN argument")
 		}
 
 		fqn, err := resolveFQN(ctx, transformer, fqnStr)
 		if err != nil {
-			return false, err
+			return "", err
 		}
 
 		if model.Packages(pkgs).TypeByFQN(fqn) == nil {
-			ctx.TransformerSkipped(transformer, node, fmt.Sprintf("unmet plumber:depends_on dependency: %s", fqn.String()))
-
-			return false, nil
+			return fqn.String(), nil
 		}
 	}
-	return true, nil
+	return "", nil
 }
 
 // inflateCustomScope resolves all plumber:scope annotations on the transformer

@@ -79,7 +79,7 @@ func resolveContextRelativeTo(
 	}
 	t := pkgs.TypeByFQN(fqn)
 	if t == nil {
-		return "", fmt.Errorf("%s type %s not found in packages", contextRelativeToArg, fqn)
+		return "", fmt.Errorf("%w: %s type %s not found in packages", errContextUnresolved, contextRelativeToArg, fqn)
 	}
 	return nodeDir(t, fqn.String())
 }

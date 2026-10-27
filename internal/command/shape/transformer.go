@@ -87,6 +87,10 @@ type Node interface {
 type Transformation struct {
 	Node        model.Node
 	Transformer Transformer
+	// Key is a stable identity of the transformation across re-inspections within a
+	// run (see assignTransformationKeys). It is used by the cascade to tell
+	// transformations that already ran from new or previously skipped ones.
+	Key string
 	//Path        Pathinfo
 }
 

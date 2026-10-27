@@ -98,6 +98,12 @@ func main() {
 					Aliases: []string{"i"},
 					Usage:   "Enable interactive TUI reporter",
 				},
+				&cli.IntFlag{
+					Name: "max-passes",
+					Usage: "Maximum number of passes: transformations skipped because a plumber:depends_on " +
+						"dependency did not exist yet are retried after re-inspecting the generated code " +
+						"(default 5, or maxPasses from the config; 1 disables the cascade)",
+				},
 			},
 			Subcommands: []*cli.Command{
 				{

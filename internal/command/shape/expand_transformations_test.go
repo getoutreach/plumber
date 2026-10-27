@@ -47,7 +47,7 @@ func TestExpandTransformationsSkipsFailedAndContinues(t *testing.T) {
 	}
 
 	ctx := contract.NewShapingContext(t.Context(), nil, nil, nil)
-	result, err := expandTransformations(ctx, &Config{}, nil, transformations)
+	result, err := expandTransformations(ctx, &Config{}, nil, transformations, nil)
 
 	assert.Assert(t, errors.Is(err, errTransformationsSkipped))
 	assert.ErrorContains(t, err, "broken")
