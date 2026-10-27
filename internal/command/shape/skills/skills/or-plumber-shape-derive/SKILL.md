@@ -318,6 +318,17 @@ declaration.
   package-matcher mode, applies the bundle to every type in the package
   matching the named matcher.
 
+`relative_to=<context|structure:name|FQN>` (named arg, any form) changes
+the directory a relative `plumber:output` resolves against — and therefore
+the destination package — from the comment's directory to the directory
+declaring the context type itself (`relative_to=context`, per matched type
+in matcher mode), a structure path (`relative_to="structure:domain.entity"`,
+no type needs to exist there) or the directory declaring any type
+(`relative_to="../entity".Worker`). Use
+it in `inplace` mode when the context type lives in another package so new
+methods are merged next to it. Relative FQNs in `plumber:scope` /
+`plumber:depends_on` still resolve against the comment's package.
+
 See the `or-plumber-shape-annotations` skill for the
 `plumber:context` schema, and `or-plumber-shape` for an overview of how
 context groups are scanned.

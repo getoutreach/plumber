@@ -217,8 +217,19 @@ first context is an error. `plumber:context` is only allowed in
 free-floating comment groups — also when it comes from a macro — and is
 rejected on declarations.
 
-The schema of `plumber:context` (positional argument, `matcher=` named
-arg) is documented in `or-plumber-shape-annotations`.
+`relative_to=<context|structure:name|FQN>` (named arg, any form) changes
+the directory a relative `plumber:output` resolves against — and therefore
+the destination package — from the comment's directory to the directory
+declaring the context type itself (`relative_to=context`, per matched type
+in matcher mode), a structure path (`relative_to="structure:domain.entity"`,
+no type needs to exist there) or the directory declaring any type
+(`relative_to="../entity".Worker`). Use
+it in `inplace` mode when the context type lives in another package so new
+methods are merged next to it. Relative FQNs in `plumber:scope` /
+`plumber:depends_on` still resolve against the comment's package.
+
+The schema of `plumber:context` (positional argument, `matcher=` and
+`relative_to=` named args) is documented in `or-plumber-shape-annotations`.
 
 ## Modes
 
@@ -237,7 +248,8 @@ composite literals / switch cases) are documented in the
 
 In `inplace` mode an **explicit `plumber:output` wins** for new
 declarations: new methods on the `plumber:context` type are written to
-the output file (relative to the comment's directory) instead of the
+the output file (relative to the comment's directory, or to
+`relative_to` when set on the context) instead of the
 file declaring that type. Existing declarations are merged where they
 are. Without an explicit output, new methods go next to their receiver.
 

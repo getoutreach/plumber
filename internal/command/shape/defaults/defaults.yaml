@@ -59,6 +59,18 @@ plumber.shape:
               description: >-
                 Name of a configured matcher to apply against all types in the
                 target package. Required for package-matcher mode.
+            relative_to:
+              type: string
+              description: >-
+                Base directory for a relative plumber:output (and the output
+                filename template data) of the segment, instead of the directory
+                of the file holding the comment. Either `context` (the directory
+                declaring the context type itself, resolved per matched type in
+                matcher mode), a structure path (structure:<name>[/extra], which
+                does not need to contain any type yet) or a type FQN ("pkg/path".Type, "./rel".Type,
+                "structure:<name>".Type) whose declaring file directory is used.
+                Relative FQNs in plumber:scope / plumber:depends_on keep resolving
+                against the comment's package.
 
     - name: "plumber:param"
       doc:

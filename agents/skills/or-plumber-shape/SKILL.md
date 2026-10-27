@@ -114,7 +114,7 @@ These refine the active transformation:
 | `plumber:field_wrapper` | `<name>` | Apply a type wrapper to each included field. |
 | `plumber:receiver` | `<Type>` | Override receiver type for generated methods. |
 | `plumber:comment` | `<text>` | Append comment to the generated declaration. |
-| `plumber:context` | `<pkg/Type>` | Package-level: point transformation at a specific model type. |
+| `plumber:context` | `<pkg/Type> [matcher=<name>] [relative_to=<context\|structure:name\|FQN>]` | Package-level: point transformation at a specific model type. `relative_to` changes the base directory of a relative `plumber:output` (`context` = the context type's directory, a structure path, or the directory declaring a type). |
 | `plumber:scope` | `"<Name>" type="<FQN>" \| value="<VALUE>"` | Inject a resolved type into template scope as `.Scope.Custom.<Name>`. |
 | `plumber:depends_on` | `<FQN>` | Silently skip the transformation when the FQN cannot be resolved in the inspected packages. May appear multiple times — all dependencies must resolve. |
 | `plumber:notify` | `<handler> [key=value ...]` | Trigger a named handler at the end of the shape run. Named arguments are aggregated across all notifications targeting the same handler. |

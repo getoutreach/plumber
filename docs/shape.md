@@ -107,7 +107,7 @@ These refine the behaviour of the active transformation.
 | Annotation | Args | Description |
 |---|---|---|
 | `plumber:name` | `<NewName>` | Name of the generated type or function. Defaults to the source type name. |
-| `plumber:output` | `<file>` | Output filename relative to the directory of the annotated source (for `plumber:context` blocks: the file holding the comment). In `inplace` mode an explicit output is also where new methods are placed (see [Declaration placement](#declaration-placement)). The value is a Go `text/template` (see [Output filename templates](#output-filename-templates)) exposing `.Filename`, `.Name`, `.Ext` and the `suffixed` function. Defaults to `generated.go`. |
+| `plumber:output` | `<file>` | Output filename relative to the directory of the annotated source (for `plumber:context` blocks: the file holding the comment, or the directory selected by `relative_to`, see [Output location](#output-location-relative_to)). In `inplace` mode an explicit output is also where new methods are placed (see [Declaration placement](#declaration-placement)). The value is a Go `text/template` (see [Output filename templates](#output-filename-templates)) exposing `.Filename`, `.Name`, `.Ext` and the `suffixed` function. Defaults to `generated.go`. |
 | `plumber:mode` | `generated` \| `inplace` | Generation mode (see below). Defaults to `generated`. |
 | `plumber:template` | `<template-name>` | Go template to apply. Can be specified multiple times. |
 | `plumber:mixin` | `<mixin-name>` | Expands to a set of annotations defined in config under `plumber.shape.mixins`. |
@@ -116,7 +116,7 @@ These refine the behaviour of the active transformation.
 | `plumber:field_wrapper` | `<wrapper-name>` | Apply a type wrapper (defined in config) to each included field's type. |
 | `plumber:receiver` | `<ReceiverType>` | Override the receiver type for generated methods. |
 | `plumber:comment` | `<text>` | Append a comment to the generated declaration. |
-| `plumber:context` | `<pkg/Type>` | Used in **free-floating comment groups** to point the transformations following it at a specific model type (fully qualified). A group may contain several contexts; see [Multiple contexts](#multiple-contexts). Rejected on declarations. |
+| `plumber:context` | `<pkg/Type> [matcher=<name>] [relative_to=<context\|structure:name\|FQN>]` | Used in **free-floating comment groups** to point the transformations following it at a specific model type (fully qualified). A group may contain several contexts; see [Multiple contexts](#multiple-contexts). Rejected on declarations. |
 | `plumber:scope` | `"<Name>" type="<FQN>" \| value="<VALUE>"` | Inject a resolved type into the template scope under `.Scope.Custom.<Name>`. Can be specified multiple times. |
 | `plumber:depends_on` | `<FQN>` | Skip the entire transformation when the referenced type cannot be resolved in the inspected packages. Can be specified multiple times — every dependency must resolve. |
 | `plumber:notify` | `<handler> [key=value ...]` | Trigger a named handler at the end of the shape run. Named arguments are aggregated across all notifications targeting the same handler and passed to the handler's command template. |
@@ -149,6 +149,43 @@ A context can come from a macro and its value may be a template: `[[ ]]` in macr
 which is expanded with `.Params`, `.Source`, `.Package` and `.Type` (the comment group)
 before the target is resolved. One macro can therefore produce several context segments,
 see [Macro params](#macro-params) and [Slots](#slots).
+
+#### Output location (`relative_to`)
+
+By default a relative `plumber:output` of a context segment is resolved against the
+directory of the file holding the comment, so the output lands in the comment's package
+even when the context type lives elsewhere. The `relative_to` named argument changes that
+base directory:
+
+```go
+// plumber:context "../entity".Worker relative_to=context
+// plumber:shape
+// plumber:template describe
+// plumber:mode inplace
+// plumber:output worker_describe.go      → ../entity/worker_describe.go
+//
+// plumber:context "../entity".Job relative_to="structure:domain.entity"
+// plumber:shape
+// plumber:template describe
+// plumber:output job_describe.go         → <structure domain.entity dir>/job_describe.go
+```
+
+| `relative_to` value | Base directory |
+|---|---|
+| *(absent)* | Directory of the file holding the comment (default). |
+| `context` | Directory of the file declaring the context type itself (each matched type in matcher mode). |
+| `structure:<name>[/extra]` | The resolved [structure](#configuration-file-plumbershapeyaml) path. No type needs to exist there yet. |
+| Type FQN (`"pkg/path".Type`, `"./rel".Type`, `"structure:<name>".Type`) | Directory of the file declaring that type. Relative paths resolve against the comment's package. |
+
+- The base also feeds the output filename template data (`.Output.*`, `filename_suffixed`).
+  Absolute outputs are unaffected.
+- The resolved directory must hold an inspected Go package, which becomes the destination
+  package. In `inplace` mode this lets new methods be merged next to the context type.
+- Relative FQNs in `plumber:scope` and `plumber:depends_on` keep resolving against the
+  **comment's** package, like `plumber:context` itself.
+- `relative_to` also works with matcher contexts
+  (`plumber:context ./entity matcher=x relative_to=context`); with `context` the base is
+  resolved per matched type, other values apply to every matched type.
 
 ---
 
@@ -450,7 +487,9 @@ same template) is rejected, as Go does not allow methods on types from other pac
 
 Here new methods on `Worker` are written to `worker_accessors.go` next to the comment;
 the file declaring `Worker` is left untouched (methods that already exist there are
-merged in place).
+merged in place). When `Worker` lives in another package, add
+`relative_to` to the context (see [Output location](#output-location-relative_to)) so the
+output, and the merge destination, is that package.
 
 ##### Missing target type
 

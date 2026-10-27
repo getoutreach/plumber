@@ -111,7 +111,7 @@ Use `-f json` for programmatic consumption.
 
 Anywhere plumber accepts a structure reference, the syntax is
 `structure:<sub-path-name>`. The resolver walks the configured structures and
-returns the first sub-path whose `name` matches. The four consumers in the
+returns the first sub-path whose `name` matches. The consumers in the
 codebase:
 
 ### 1. Template function `module`
@@ -169,7 +169,20 @@ plumber.shape:
         # ...
 ```
 
-### 4. `plumber shape structure` and `Required: yes`
+### 4. `relative_to=` on `plumber:context`
+
+A context segment can route its relative `plumber:output` into a structure
+path instead of the comment's directory. The path does not need to contain
+any type yet, but it must hold a Go package:
+
+```go
+// plumber:context "structure:domain.entity".Worker relative_to="structure:domain.entity"
+// plumber:shape
+// plumber:mode inplace
+// plumber:output worker_describe.go
+```
+
+### 5. `plumber shape structure` and `Required: yes`
 
 Sub-paths flagged `required: true` are scaffolded by the `shape structure`
 subcommand using their declared `template`. This is why the describe table

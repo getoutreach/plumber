@@ -398,10 +398,18 @@ func inflateCustomScope(ctx *contract.ShapingContext, transformer Transformer, p
 	return nil
 }
 
+// resolveFQN parses fqnStr, resolving relative package paths against the package holding
+// the annotations: the transformer's source package when plumber:context relative_to moved
+// the output elsewhere, otherwise the output package (which is then the same package).
 func resolveFQN(ctx *contract.ShapingContext, transformer Transformer, fqnStr string) (*astx.FQN, error) {
 	var resolveErr error
 
-	fqn, err := astx.ParseRelativeFQN(transformer.GetPackage().Path, fqnStr, func(pkgPath, typeName string) (replacement string, ok bool) {
+	basePkgPath := transformer.GetSourcePackagePath()
+	if basePkgPath == "" {
+		basePkgPath = transformer.GetPackage().Path
+	}
+
+	fqn, err := astx.ParseRelativeFQN(basePkgPath, fqnStr, func(pkgPath, typeName string) (replacement string, ok bool) {
 		resolvedPath, err := ctx.StructurePathResolver.ResolvePackagePath(pkgPath)
 		if err != nil {
 			resolveErr = err

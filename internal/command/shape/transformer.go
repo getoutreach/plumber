@@ -53,6 +53,17 @@ type Transformer interface {
 	// was built from; GetParams returns them (never nil).
 	SetParams(params map[string]any)
 	GetParams() map[string]any
+	// SetOutputBase overrides the directory a relative plumber:output (and the
+	// output filename template data) is resolved against. It is set from the
+	// relative_to named argument of plumber:context; empty keeps the default (the
+	// directory of the file holding the annotations). sourcePackagePath is the
+	// import path of the package holding the annotations.
+	SetOutputBase(dir, sourcePackagePath string)
+	// GetSourcePackagePath returns the import path of the package holding the
+	// annotations when an output base override is active, otherwise "". Relative
+	// FQNs in plumber:scope / plumber:depends_on are resolved against it so they
+	// stay relative to the annotation rather than to the output package.
+	GetSourcePackagePath() string
 	// Output() string
 	// GetName() string
 	// Mode() string
@@ -126,9 +137,29 @@ type BasicTransformer struct {
 	// comment group the transformer was declared in.
 	Params map[string]any
 
+	// OutputBase, when set, replaces the directory of Position as the base a
+	// relative plumber:output is resolved against (plumber:context relative_to).
+	OutputBase string
+	// SourcePackagePath is the import path of the package holding the annotations,
+	// set together with OutputBase.
+	SourcePackagePath string
+
 	// outputDefaulted is set when Validate had to add the default plumber:output
 	// because none was provided (annotation, macro or config).
 	outputDefaulted bool
+}
+
+// SetOutputBase sets the directory a relative plumber:output is resolved against and
+// the import path of the package holding the annotations.
+func (t *BasicTransformer) SetOutputBase(dir, sourcePackagePath string) {
+	t.OutputBase = dir
+	t.SourcePackagePath = sourcePackagePath
+}
+
+// GetSourcePackagePath returns the import path of the package holding the annotations
+// when an output base override is active, otherwise "".
+func (t *BasicTransformer) GetSourcePackagePath() string {
+	return t.SourcePackagePath
 }
 
 // SetParams sets the plumber:param values of the transformer.
@@ -229,6 +260,11 @@ func (t *BasicTransformer) Expand(
 	dir := path.Dir(t.Position.Filename)
 	if dir == "" || dir == "." {
 		dir = node.GetPackage().Dir
+	}
+	if t.OutputBase != "" {
+		// plumber:context relative_to: outputs are resolved against the requested
+		// directory instead of the annotation's one.
+		dir = path.Clean(t.OutputBase)
 	}
 
 	// Expose the group params as .Params to the annotation value templates.

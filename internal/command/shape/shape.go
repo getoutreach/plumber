@@ -372,10 +372,15 @@ func collectSegmentTransformations(
 	m model.Annotation,
 	appendTransformer func(node model.Node, ts []Transformer),
 ) error {
+	outputBase, err := contextOutputBase(ctx, pkgs, pkg, m)
+	if err != nil {
+		return err
+	}
+
 	if matcherName := m.NamedArgs["matcher"]; matcherName != "" {
 		// Package + matcher mode: match all types in the target package.
 		return collectMatcherContextTransformations(
-			cfg, ctx.StructurePathResolver, pkgs, holder, m.Value(), matcherName, appendTransformer)
+			cfg, ctx.StructurePathResolver, pkgs, holder, m.Value(), matcherName, outputBase, appendTransformer)
 	}
 
 	var resolveErr error
@@ -408,13 +413,18 @@ func collectSegmentTransformations(
 	for _, tr := range ts {
 		tr.SetParams(holder.Params)
 	}
+	if err := applyOutputBase(ts, outputBase, t, pkg); err != nil {
+		return err
+	}
 
 	appendTransformer(t, ts)
 	return nil
 }
 
 // collectMatcherContextTransformations finds all types in the given package that
-// match the named matcher's rules and builds transformations for each.
+// match the named matcher's rules and builds transformations for each. The
+// plumber:context relative_to output base is resolved for and applied to every matched
+// type's transformers.
 func collectMatcherContextTransformations(
 	cfg *Config,
 	resolver contract.StructurePathResolver,
@@ -422,6 +432,7 @@ func collectMatcherContextTransformations(
 	comment *model.CommentGroup,
 	pkgPath string,
 	matcherName string,
+	outputBase outputBaseFunc,
 	appendTransformer func(node model.Node, ts []Transformer),
 ) error {
 	if strings.HasPrefix(pkgPath, ".") {
@@ -459,6 +470,9 @@ func collectMatcherContextTransformations(
 		}
 		for _, tr := range ts {
 			tr.SetParams(comment.Params)
+		}
+		if err := applyOutputBase(ts, outputBase, t, comment.Package); err != nil {
+			return fmt.Errorf("matched type %q: %w", t.Name, err)
 		}
 		appendTransformer(t, ts)
 	}

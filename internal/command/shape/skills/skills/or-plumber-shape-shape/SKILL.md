@@ -305,6 +305,17 @@ is preferred over the file declaring the context type (relative paths
 resolve against the comment's directory). Existing methods are merged
 in place.
 
+`relative_to=<context|structure:name|FQN>` (named arg, any form) changes
+the directory a relative `plumber:output` resolves against — and therefore
+the destination package — from the comment's directory to the directory
+declaring the context type itself (`relative_to=context`, per matched type
+in matcher mode), a structure path (`relative_to="structure:domain.entity"`,
+no type needs to exist there) or the directory declaring any type
+(`relative_to="../entity".Worker`). Use
+it in `inplace` mode when the context type lives in another package so new
+methods are merged next to it. Relative FQNs in `plumber:scope` /
+`plumber:depends_on` still resolve against the comment's package.
+
 ## Single-type mode
 
 Bypass annotation scanning entirely with `shape target`:

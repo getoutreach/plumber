@@ -19,7 +19,6 @@ import (
 	"github.com/getoutreach/plumber/internal/command/shape/expand"
 	"github.com/getoutreach/plumber/internal/command/shape/structure"
 	"github.com/getoutreach/plumber/internal/command/template"
-	"github.com/samber/lo"
 )
 
 // Description is the top-level output structure containing all registered
@@ -187,6 +186,17 @@ func buildMacros(
 		}
 	}
 
+	// Expand the content of every macro first so that nested macro invocations can be
+	// followed when resolving handlers.
+	macroMap := make(map[string]*config.PlumberMacroConfig, len(macros))
+	for _, m := range macros {
+		if m.PlumberMacro == nil {
+			continue
+		}
+		expand.MacroConfig(m.PlumberMacro)
+		macroMap[m.PlumberMacro.Name] = m.PlumberMacro
+	}
+
 	result := make([]MacroDescription, 0, len(macros))
 	for _, m := range macros {
 		if m.PlumberMacro == nil {
@@ -194,17 +204,7 @@ func buildMacros(
 		}
 		pm := m.PlumberMacro
 
-		expand.MacroConfig(pm)
-
-		// Collect handlers from referenced options.
-		var handlers = []string{pm.Handler}
-		for _, opt := range pm.Annotations {
-			if h, ok := optionHandlers[opt.Name]; ok {
-				handlers = append(handlers, h)
-			}
-		}
-
-		h, _ := lo.First(lo.Compact(lo.Uniq(handlers)))
+		h := resolveMacroHandler(pm, macroMap, optionHandlers, map[string]bool{})
 
 		md := MacroDescription{
 			Name: pm.Name,
@@ -227,6 +227,36 @@ func buildMacros(
 		result = append(result, md)
 	}
 	return result
+}
+
+// resolveMacroHandler returns the handler of the macro: its explicit handler, else the
+// handler of the first annotation (option) of its body that has one. Nested macro
+// invocations in the body (e.g. bundle macros composed of other macros) are followed
+// recursively; visited guards against cycles.
+func resolveMacroHandler(
+	pm *config.PlumberMacroConfig,
+	macroMap map[string]*config.PlumberMacroConfig,
+	optionHandlers map[string]string,
+	visited map[string]bool,
+) string {
+	if pm.Handler != "" {
+		return pm.Handler
+	}
+	if visited[pm.Name] {
+		return ""
+	}
+	visited[pm.Name] = true
+	for _, a := range pm.Annotations {
+		if h, ok := optionHandlers[a.Name]; ok && h != "" {
+			return h
+		}
+		if nested, ok := macroMap[a.Name]; ok {
+			if h := resolveMacroHandler(nested, macroMap, optionHandlers, visited); h != "" {
+				return h
+			}
+		}
+	}
+	return ""
 }
 
 func buildOptions(options []config.AnnotationSchemaConfig, resolver contract.StructurePathResolver) []OptionDescription {
