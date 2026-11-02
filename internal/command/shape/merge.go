@@ -49,10 +49,11 @@ const annotationOverridden = "@overridden"
 // For grouped `var ( ... )` / `type ( ... )` blocks the annotation may be placed on the
 // individual spec or on the whole block.
 //
-// Constant declarations are merged at the GenDecl granularity: grouped const blocks (e.g.
-// `const ( A = iota; B; C )`) are preserved as a single declaration on insertion. The whole
-// group is skipped when any of its declared names is already present in the package, which
-// keeps iota-based numbering valid.
+// Constant declarations are merged at the GenDecl granularity: a grouped const block whose
+// names are all missing (e.g. `const ( A = iota; B; C )`) is added as a single declaration.
+// When some names exist, existing constants keep their values (docs are merged) and missing
+// ones are inserted into the existing block in template order; positional (iota) groups only
+// get missing constants appended after an identical existing prefix (see mergeConst).
 //
 // Named types whose underlying form is neither a struct nor an interface (e.g. type
 // aliases, basic-type definitions, slices, maps, channels, function types, and generic
@@ -110,11 +111,13 @@ func Merge(pkg *model.Package, file *dst.File, output string, opts ...MergeOptio
 			// blocks (notably iota-based ones) are preserved as a single unit
 			// when added. See mergeConst for the dedup semantics.
 			if d.Tok == token.CONST {
-				f, err := mergeConst(pkg, d, output, importMap)
+				files, err := mergeConst(pkg, d, output, importMap)
 				if err != nil {
 					return nil, fmt.Errorf("failed to merge const: %w", err)
 				}
-				recordFile(f)
+				for _, f := range files {
+					recordFile(f)
+				}
 				continue
 			}
 			for _, spec := range d.Specs {

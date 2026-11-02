@@ -406,7 +406,10 @@ Composite macros (one invocation generating code for several types):
 - **Typed params**: declare `params:` on the macro; the caller writes
   `plumber:param "Table.Model" type=<FQN>` in the free-floating group.
   Values are `*model.Type`, nested by dotted name: `.Params.Table.Model`
-  (macro templates) and `$.Scope.Params` (render templates).
+  (macro templates) and `$.Scope.Params` (render templates). A param type
+  is an implicit dependency: while it does not exist the whole group is
+  skipped and retried in later passes (no explicit `plumber:depends_on`
+  needed).
 - **Several `plumber:context`** in the body produce several segments.
 - **Nested macros** in the body are expanded recursively (cycles error).
 - **Slots**: declare `slots:`; the body marks `plumber:slot_annotations

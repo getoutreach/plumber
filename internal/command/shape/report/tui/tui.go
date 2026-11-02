@@ -401,6 +401,12 @@ func (m *tuiModel) applyEvent(e contract.ReporterEvent) {
 		if e.Message != "" {
 			p.logs = append(p.logs, "skipped: "+e.Message)
 		}
+	case contract.EventGroupSkipped:
+		m.panels = append(m.panels, &panel{
+			name:   "comment group: " + e.Path,
+			status: statusSkipped,
+			logs:   []string{"skipped: " + e.Message},
+		})
 	case contract.EventTransformerError:
 		p := m.ensurePanel(e)
 		p.status = statusError

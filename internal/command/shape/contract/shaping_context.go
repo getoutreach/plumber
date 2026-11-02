@@ -52,6 +52,17 @@ func (c *ShapingContext) TransformerSkipped(transformer Transformer, node model.
 	}
 }
 
+// GroupSkipped reports a comment group skipped as a whole (see EventGroupSkipped).
+func (c *ShapingContext) GroupSkipped(position, message string) {
+	if c.Reporter != nil {
+		c.Reporter.Notify(ReporterEvent{
+			Kind:    EventGroupSkipped,
+			Path:    position,
+			Message: message,
+		})
+	}
+}
+
 func (c *ShapingContext) TransformerError(transformer Transformer, node model.Node, err error) {
 	if c.Reporter != nil {
 		c.Reporter.Notify(ReporterEvent{

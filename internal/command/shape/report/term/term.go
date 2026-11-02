@@ -48,6 +48,8 @@ func (r *TerminalReporter) Notify(event contract.ReporterEvent) {
 		r.transformers[event.Transformer] = struct{}{}
 		println("Transformer added:", event.Transformer.GetName())
 		PrintTransformer(event.Transformer, event.Node)
+	case contract.EventGroupSkipped:
+		println("Comment group skipped:", event.Path, "-", event.Message)
 	case contract.EventTransformerSkipped:
 		println("Transformer skipped:", event.Transformer.GetName(), "-", event.Message)
 	case contract.EventTransformerError:

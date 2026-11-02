@@ -77,8 +77,10 @@ plumber.shape:
         description: >-
           Declares a typed parameter of the macros invoked in the same
           free-floating comment group. The type FQN supports relative ("./") and
-          structure ("structure:...") package paths and must resolve to an
-          inspected type. Dotted names are nested, so params are available as
+          structure ("structure:...") package paths. The type is an implicit
+          dependency: while it is not found in the inspected packages the whole
+          comment group is skipped (and retried in later passes of the run, once
+          generated). Dotted names are nested, so params are available as
           .Params.<A>.<B> in macro content ([[ ]]) and annotation value ({{ }})
           templates, and as $.Scope.Params in render templates. Only allowed in
           free-floating comment groups; position within the group does not matter.

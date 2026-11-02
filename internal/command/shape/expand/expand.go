@@ -7,6 +7,7 @@ package expand
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"maps"
 	"path"
@@ -136,7 +137,14 @@ func MacroConfig(macro *config.PlumberMacroConfig) {
 // (resolver is used for structure package paths); the resolved params are stored on
 // the comment group, exposed to [[ ]] templates of macro content as .Params and
 // validated against the params declared by the invoked macros.
-func Macros(resolver contract.StructurePathResolver, pkgs []*model.Package, macros []config.MacroConfig) error {
+//
+// A typed plumber:param is an implicit dependency of its comment group: when a param
+// type is not found the whole group is skipped (its annotations are cleared so no
+// transformation, context or query is built from it) and returned in skipped instead of
+// failing the expansion.
+func Macros(
+	resolver contract.StructurePathResolver, pkgs []*model.Package, macros []config.MacroConfig,
+) (skipped []SkippedGroup, err error) {
 	macroMap := make(map[string]*config.PlumberMacroConfig, len(macros))
 	for i := range macros {
 		if macros[i].PlumberMacro != nil {
@@ -148,7 +156,7 @@ func Macros(resolver contract.StructurePathResolver, pkgs []*model.Package, macr
 	// arguments can be validated before expansion.
 	macroSchemas, err := compileMacroSchemas(macroMap)
 	if err != nil {
-		return fmt.Errorf("compiling macro schemas: %w", err)
+		return nil, fmt.Errorf("compiling macro schemas: %w", err)
 	}
 
 	expandNode := func(pkg *model.Package, node model.Node, anns model.Annotations) (model.Annotations, error) {
@@ -164,48 +172,61 @@ func Macros(resolver contract.StructurePathResolver, pkgs []*model.Package, macr
 		for _, typ := range pkg.Types {
 			anns, err := expandNode(pkg, typ, typ.TypeNode.Annotations)
 			if err != nil {
-				return err
+				return nil, err
 			}
 			typ.TypeNode.Annotations = anns
 		}
 		for _, fun := range pkg.Functions {
 			anns, err := expandNode(pkg, fun, fun.TypeNode.Annotations)
 			if err != nil {
-				return err
+				return nil, err
 			}
 			fun.TypeNode.Annotations = anns
 		}
 		for _, v := range pkg.Vars {
 			anns, err := expandNode(pkg, v, v.TypeNode.Annotations)
 			if err != nil {
-				return err
+				return nil, err
 			}
 			v.TypeNode.Annotations = anns
 		}
 		for _, c := range pkg.Consts {
 			anns, err := expandNode(pkg, c, c.TypeNode.Annotations)
 			if err != nil {
-				return err
+				return nil, err
 			}
 			c.TypeNode.Annotations = anns
 		}
 		for _, comment := range pkg.Comments {
 			params, names, err := ResolveParams(resolver, pkgs, pkg, comment.Annotations)
+			if errors.Is(err, ErrParamTypeUnresolved) {
+				skipped = append(skipped, SkippedGroup{Position: comment.GetPosition(), Reason: err.Error()})
+				comment.Annotations = nil
+				comment.Params = nil
+				continue
+			}
 			if err != nil {
-				return fmt.Errorf("comment group at %s: %w", comment.GetPosition(), err)
+				return nil, fmt.Errorf("comment group at %s: %w", comment.GetPosition(), err)
 			}
 			comment.Params = params
 			anns, invoked, err := expandAnnotations(pkg, comment, comment.Annotations, macroMap, macroSchemas, params, names)
 			if err != nil {
-				return fmt.Errorf("comment group at %s: %w", comment.GetPosition(), err)
+				return nil, fmt.Errorf("comment group at %s: %w", comment.GetPosition(), err)
 			}
 			if err := validateUnknownParams(invoked, names); err != nil {
-				return fmt.Errorf("comment group at %s: %w", comment.GetPosition(), err)
+				return nil, fmt.Errorf("comment group at %s: %w", comment.GetPosition(), err)
 			}
 			comment.Annotations = anns
 		}
 	}
-	return nil
+	return skipped, nil
+}
+
+// SkippedGroup is a free-floating comment group skipped by Macros because of an unmet
+// implicit dependency (a plumber:param type not found in the inspected packages).
+type SkippedGroup struct {
+	Position model.Position
+	Reason   string
 }
 
 // compileMacroSchemas compiles JSON Schema definitions from macro configs into

@@ -5,10 +5,12 @@
 package expand
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
 	"github.com/getoutreach/plumber/internal/command/shape/config"
+	"github.com/getoutreach/plumber/internal/command/shape/contract"
 	"github.com/getoutreach/plumber/query/model"
 	"gotest.tools/v3/assert"
 )
@@ -252,4 +254,41 @@ func TestStaticMacroContent(t *testing.T) {
 		"// plumber:context _\n// plumber:shape\n// plumber:output _.go")
 	plain := "// plumber:shape\n// plumber:output {{ .Type.Name }}.go"
 	assert.Equal(t, staticMacroContent(plain), plain)
+}
+
+// TestMacrosSkipsGroupWithUnresolvedParamType verifies that a typed plumber:param acts as
+// an implicit dependency: a comment group whose param type is not found is skipped (its
+// annotations cleared) instead of failing the expansion, and every missing type is listed.
+func TestMacrosSkipsGroupWithUnresolvedParamType(t *testing.T) {
+	pkg := &model.Package{Path: "example.com/p"}
+	comment := &model.CommentGroup{
+		Package:  pkg,
+		Position: model.Position{Filename: "/p/c.go", Line: 3},
+		Annotations: model.Annotations{
+			model.NewAnnotation(contract.OptionParam, []string{"A"},
+				model.WithNamedArgs(map[string]string{"type": `"./".Missing`})),
+			model.NewAnnotation(contract.OptionParam, []string{"B"},
+				model.WithNamedArgs(map[string]string{"type": `"./".Other`})),
+			model.NewAnnotation("@m", nil),
+		},
+	}
+	pkg.Comments = []*model.CommentGroup{comment}
+	macros := []config.MacroConfig{{PlumberMacro: contentMacro("@m", "// plumber:shape")}}
+
+	skipped, err := Macros(nil, []*model.Package{pkg}, macros)
+	assert.NilError(t, err)
+	assert.Equal(t, len(skipped), 1)
+	assert.Assert(t, strings.Contains(skipped[0].Reason, `"example.com/p".Missing`), skipped[0].Reason)
+	assert.Assert(t, strings.Contains(skipped[0].Reason, `"example.com/p".Other`), skipped[0].Reason)
+	assert.Equal(t, len(comment.Annotations), 0, "skipped group must not produce transformations")
+}
+
+// TestResolveParamsMalformedFQNStillFails verifies that only missing types are treated as
+// implicit dependencies; malformed FQNs stay errors.
+func TestResolveParamsMalformedFQNStillFails(t *testing.T) {
+	anns := model.Annotations{model.NewAnnotation(contract.OptionParam, []string{"A"},
+		model.WithNamedArgs(map[string]string{"type": `"unterminated`}))}
+	_, _, err := ResolveParams(nil, nil, &model.Package{Path: "example.com/p"}, anns)
+	assert.Assert(t, err != nil)
+	assert.Assert(t, !errors.Is(err, ErrParamTypeUnresolved), err.Error())
 }

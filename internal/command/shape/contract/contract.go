@@ -130,6 +130,10 @@ const (
 	EventTransformerAdded ReporterEventType = "transformer.added"
 	// EventTransformerSkipped is emitted when a transformer is skipped for a node.
 	EventTransformerSkipped ReporterEventType = "transformer.skipped"
+	// EventGroupSkipped is emitted when a free-floating comment group is skipped as a
+	// whole, e.g. because a plumber:param type (implicit dependency) does not exist. Path
+	// holds the group position and Message the reason.
+	EventGroupSkipped ReporterEventType = "group.skipped"
 	// EventTransformerRestored is emitted when a transformer is restored for a node.
 	EventTransformerRestored ReporterEventType = "transformer.restored"
 	// EventTransformerError is emitted when an error occurs during transformer processing.

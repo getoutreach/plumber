@@ -333,6 +333,15 @@ See the `or-plumber-shape-annotations` skill for the
 `plumber:context` schema, and `or-plumber-shape` for an overview of how
 context groups are scanned.
 
+## Constant merge (inplace)
+
+Constants are matched by name. A generated const block whose names are all
+missing is added as a whole. Otherwise existing constants keep their values
+(docs are merged) and missing ones are inserted into the existing block in
+template order; a standalone `const X = ...` becomes a `const ( ... )` block.
+`iota` / implicit-repetition groups only get missing constants appended after
+an identical existing prefix. `@overridden` blocks are never modified.
+
 ## Output filename templates
 
 `plumber:output` is rendered as a Go `text/template`. Plain values
