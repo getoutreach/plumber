@@ -14,6 +14,7 @@ import (
 func Shape(context *Context, tp *model.Type, scope render.Scope, output string, opener gen.MemoryFileOpener) (string, error) {
 	context = context.Clone()
 	context.WithPriorityRenderOptions(
+		gen.WithFuncMap(gen.BaseFuncMap),
 		withRenderFuncMap(context, output),
 		gen.WithFS(EmbededTemplates,
 			"templates/command/command_shape.gtpl",

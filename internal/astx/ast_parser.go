@@ -25,6 +25,9 @@ type ParserConfig struct {
 	Mode       packages.LoadMode
 	Overlay    map[string][]byte
 	BuildFlags []string
+	// TolerateErrors reports whether load/type errors of a package should be
+	// ignored instead of failing the parser creation.
+	TolerateErrors func(pkg *decorator.Package) bool
 }
 
 // ParserOption defines a functional option for configuring the Parser
@@ -70,6 +73,33 @@ func WithBuildFlags(flags []string) ParserOption {
 	return func(config *ParserConfig) {
 		config.BuildFlags = flags
 	}
+}
+
+// WithTolerateErrors ignores load/type errors of packages for which tolerate
+// returns true. Syntax and partial type information remain available for them.
+func WithTolerateErrors(tolerate func(pkg *decorator.Package) bool) ParserOption {
+	return func(config *ParserConfig) {
+		config.TolerateErrors = tolerate
+	}
+}
+
+// WithTolerateErrorsInDirs ignores load/type errors of packages located in any
+// of the given directories.
+func WithTolerateErrorsInDirs(dirs ...string) ParserOption {
+	set := make(map[string]bool, len(dirs))
+	for _, d := range dirs {
+		if abs, err := filepath.Abs(d); err == nil {
+			set[abs] = true
+		}
+	}
+	return WithTolerateErrors(func(pkg *decorator.Package) bool {
+		for _, f := range pkg.GoFiles {
+			if set[filepath.Dir(f)] {
+				return true
+			}
+		}
+		return false
+	})
 }
 
 func WithWorkingDir(dir string) ParserOption {
@@ -142,6 +172,9 @@ func NewParser(paths []string, options ...ParserOption) (*Parser, error) {
 	// Check for errors in packages
 	for _, pkg := range pkgs {
 		if len(pkg.Errors) > 0 {
+			if opts.TolerateErrors != nil && opts.TolerateErrors(pkg) {
+				continue
+			}
 			return nil, fmt.Errorf("package %q has errors: %v", pkg.PkgPath, pkg.Errors)
 		}
 	}

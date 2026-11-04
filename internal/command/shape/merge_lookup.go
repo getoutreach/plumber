@@ -10,7 +10,9 @@ import (
 	"go/token"
 
 	"github.com/dave/dst"
+	"github.com/getoutreach/plumber/internal/astx/inspect"
 	"github.com/getoutreach/plumber/query/model"
+	"github.com/samber/lo"
 )
 
 // valueSpecMatch describes a top-level var/const ValueSpec located in a package file.
@@ -56,6 +58,43 @@ func findTopLevelValueSpec(pkg *model.Package, tok token.Token, name string) *va
 		}
 	}
 	return nil
+}
+
+// findTopLevelTypeSpec scans every file of the package for a top-level TypeSpec named name.
+// Like findTopLevelValueSpec it works on the DST because the inspect pipeline only records
+// exported types in pkg.Types. Returns the declaring file, or nil when not found.
+func findTopLevelTypeSpec(pkg *model.Package, name string) *dst.File {
+	if pkg == nil || pkg.Package == nil || name == "" || name == "_" {
+		return nil
+	}
+	for _, file := range pkg.Package.Syntax {
+		if ts, _ := findTypeSpecInFile(file, name); ts != nil {
+			return file
+		}
+	}
+	return nil
+}
+
+// lookupType returns the package model of the type named name. Types missing from
+// pkg.Types (notably unexported ones, which the inspect pipeline skips) are located in the
+// package syntax; the declaring file is then hydrated into the model, which registers the
+// type together with its methods so that subsequent struct/interface/method merges find them.
+func lookupType(pkg *model.Package, name string) (*model.Type, bool) {
+	if pkg == nil || name == "" {
+		return nil, false
+	}
+	find := func() (*model.Type, bool) {
+		return lo.Find(pkg.Types, func(t *model.Type) bool { return t.Name == name })
+	}
+	if t, ok := find(); ok {
+		return t, true
+	}
+	file := findTopLevelTypeSpec(pkg, name)
+	if file == nil {
+		return nil, false
+	}
+	inspect.HydrateFile(pkg, file)
+	return find()
 }
 
 // valueSpecNames returns the non-blank identifiers declared by a ValueSpec.

@@ -125,25 +125,19 @@ func Merge(pkg *model.Package, file *dst.File, output string, opts ...MergeOptio
 				case *dst.TypeSpec:
 					// @overridden on the destination type: the existing declaration
 					// is authoritative, nothing (doc, fields, methods) is merged.
-					if existing, found := lo.Find(pkg.Types, func(t *model.Type) bool {
-						return t.Name == s.Name.Name
-					}); found && typeOverridden(existing) {
+					if existing, found := lookupType(pkg, s.Name.Name); found && typeOverridden(existing) {
 						continue
 					}
 					if t, ok := s.Type.(*dst.StructType); ok {
 						// Check generate:once: if the struct already exists, skip merging.
 						if hasGenerateOnce(d.Decs.Start) {
-							_, found := lo.Find(pkg.Types, func(t *model.Type) bool {
-								return t.Name == s.Name.Name
-							})
+							_, found := lookupType(pkg, s.Name.Name)
 							if found {
 								continue
 							}
 						}
 
-						currentType, found := lo.Find(pkg.Types, func(t *model.Type) bool {
-							return t.Name == s.Name.Name
-						})
+						currentType, found := lookupType(pkg, s.Name.Name)
 						if !found {
 							// Type not found — append the type declaration to the
 							// file specified by output (creating it if needed).
@@ -162,17 +156,13 @@ func Merge(pkg *model.Package, file *dst.File, output string, opts ...MergeOptio
 					} else if t, ok := s.Type.(*dst.InterfaceType); ok {
 						// Check generate:once: if the interface already exists, skip merging.
 						if hasGenerateOnce(d.Decs.Start) {
-							_, found := lo.Find(pkg.Types, func(t *model.Type) bool {
-								return t.Name == s.Name.Name
-							})
+							_, found := lookupType(pkg, s.Name.Name)
 							if found {
 								continue
 							}
 						}
 
-						currentType, found := lo.Find(pkg.Types, func(t *model.Type) bool {
-							return t.Name == s.Name.Name
-						})
+						currentType, found := lookupType(pkg, s.Name.Name)
 						if !found {
 							// Interface not found — append to the output file.
 							f, err := addTypeDecl(pkg, d, s, output, importMap)
@@ -195,17 +185,13 @@ func Merge(pkg *model.Package, file *dst.File, output string, opts ...MergeOptio
 						// truth; we never rewrite the underlying type expression
 						// on collision, only adopt or merge doc comments.
 						if hasGenerateOnce(d.Decs.Start) {
-							_, found := lo.Find(pkg.Types, func(t *model.Type) bool {
-								return t.Name == s.Name.Name
-							})
+							_, found := lookupType(pkg, s.Name.Name)
 							if found {
 								continue
 							}
 						}
 
-						currentType, found := lo.Find(pkg.Types, func(t *model.Type) bool {
-							return t.Name == s.Name.Name
-						})
+						currentType, found := lookupType(pkg, s.Name.Name)
 						if !found {
 							// Named type not found — append the type declaration
 							// to the file specified by output (creating it if
@@ -477,15 +463,9 @@ func mergeStruct(
 	if file == nil {
 		return nil, fmt.Errorf("file %q not found in package %q", current.Position.Filename, pkg.Path)
 	}
-	astObject := file.Scope.Lookup(current.Name)
-
-	if astObject == nil {
+	typeSpec, _ := findTypeSpecInFile(file, current.Name)
+	if typeSpec == nil {
 		return nil, fmt.Errorf("AST node for type %q not found in file %q", current.Name, current.Position.Filename)
-	}
-
-	typeSpec, ok := astObject.Decl.(*dst.TypeSpec)
-	if !ok {
-		return nil, fmt.Errorf("AST node for type %q is not a type declaration in file %q", current.Name, current.Position.Filename)
 	}
 
 	if typeSpec.Type == nil {
@@ -563,15 +543,9 @@ func mergeInterface(
 	if file == nil {
 		return nil, fmt.Errorf("file %q not found in package %q", current.Position.Filename, pkg.Path)
 	}
-	astObject := file.Scope.Lookup(current.Name)
-
-	if astObject == nil {
+	typeSpec, _ := findTypeSpecInFile(file, current.Name)
+	if typeSpec == nil {
 		return nil, fmt.Errorf("AST node for type %q not found in file %q", current.Name, current.Position.Filename)
-	}
-
-	typeSpec, ok := astObject.Decl.(*dst.TypeSpec)
-	if !ok {
-		return nil, fmt.Errorf("AST node for type %q is not a type declaration in file %q", current.Name, current.Position.Filename)
 	}
 
 	if typeSpec.Type == nil {

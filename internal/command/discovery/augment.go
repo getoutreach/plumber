@@ -247,8 +247,8 @@ func (a *Augmenter) addFieldsToStruct(
 		result.Added = append(result.Added, provider.Name)
 
 		args := lo.Map(provider.Constructor.Parameters, func(param *contract.ParameterInfo, _ int) dst.Expr {
-			if mapping, ok := providerMap[param.TypeInfo.Type.String()]; ok {
-				mappedArgs := lo.Map(mapping.Providers, func(p *contract.ContainerProvider, _ int) dst.Expr {
+			if candidates := MatchProviders(providerMap, param.TypeInfo.Type, containerName, provider.Name); len(candidates) > 0 {
+				mappedArgs := lo.Map(candidates, func(p *contract.ContainerProvider, _ int) dst.Expr {
 					exp := providerPathExpr(p, containerName)
 					return &dst.CallExpr{
 						Fun: &dst.SelectorExpr{
@@ -438,7 +438,6 @@ func (a *Augmenter) ensureDependencyRequired(dec *decorator.Decorator, file *dst
 			lo.Map(functionCalls, func(thenCallNode dst.Node, _ int) dst.Node {
 				thenCall := thenCallNode.(*dst.CallExpr)
 				if sel, ok := thenCall.Fun.(*dst.SelectorExpr); ok {
-					fmt.Println(sel.Sel.Name, lo.Contains(instanceMethods, sel.Sel.Name), instanceMethods)
 					if lo.Contains(instanceMethods, sel.Sel.Name) {
 						return sel
 					}

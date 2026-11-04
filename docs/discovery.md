@@ -286,6 +286,22 @@ r.Resolve(scenario.NewScenario(
 Cross-container references use the root container (`a.OtherContainer.Field.Instance()`),
 while same-container references use the receiver (`c.Field.Instance()`).
 
+### Existing container fields
+
+Besides discovered constructors, the provider map also contains every `plumber.D[T]` /
+`plumber.R[T]` field already declared on the sub-containers of the application
+`Container` struct, including hand-written containers. For example a hand-written
+`Database` container with `Pool plumber.D[smartstorex.Pool]` lets discovery wire
+`a.Database.Pool.Instance()`.
+
+### Interface match
+
+When no provider has exactly the parameter type and the parameter is a non-empty
+interface, every provider whose type is assignable to it is a candidate. This covers
+generic interfaces too, e.g. a `smartstorex.Pool` provider satisfies a
+`database.Pool[*smartstore.RouterConnection]` parameter. A provider is never wired into
+its own constructor. Exact matches always take precedence.
+
 ### Ambiguous match — multiple providers
 
 When multiple providers produce the same type, discovery cannot choose automatically.
@@ -510,6 +526,21 @@ automatically (see [Derived variables](#derived-variables) above):
 Additionally `{{ .container }}`, `{{ .container_slug }}` and `{{ .container_path }}` hold the
 structure path `dependency_container` (or the first capture group value when not defined),
 see [Container variable](#container-variable-and-structure-dependency_container).
+
+`{{ .match_path }}` holds the full matched directory relative to the config file directory
+(e.g. `internal/app/adapter/outbound/redis`). Use it for `source.path` when a single
+container entry loops over several `loop.paths` with different roots:
+
+```yaml
+- plumber.container:
+    name: "{{ .module }}"
+    source:
+      path: ./{{ .match_path }}/
+  loop:
+    paths:
+      - internal/app/adapter/(?P<module>[\w/]+)
+      - internal/app/domain/(?P<module>service/[\w/]+)
+```
 
 ### Variables in `templates.container`
 

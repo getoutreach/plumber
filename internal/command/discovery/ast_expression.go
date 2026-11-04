@@ -59,50 +59,12 @@ func TypeToExpr(typ types.Type, qualifier types.Qualifier) dst.Expr {
 		}
 		return chanType
 
+	case *types.Alias:
+		// keep the alias name as declared by the user
+		return typeNameToExpr(t.Obj(), t.TypeArgs(), qualifier)
+
 	case *types.Named:
-		obj := t.Obj()
-		pkg := obj.Pkg()
-
-		// Handle type parameters
-		var typeArgs []dst.Expr
-		if t.TypeArgs() != nil {
-			for i := 0; i < t.TypeArgs().Len(); i++ {
-				typeArgs = append(typeArgs, TypeToExpr(t.TypeArgs().At(i), qualifier))
-			}
-		}
-
-		var expr dst.Expr
-		if pkg == nil || (qualifier != nil && qualifier(pkg) == "") {
-			// Unqualified (same package or universe scope)
-			expr = &dst.Ident{Name: obj.Name()}
-		} else {
-			// Qualified with package
-			pkgName := pkg.Name()
-			if qualifier != nil {
-				if q := qualifier(pkg); q != "" {
-					pkgName = q
-				}
-			}
-			expr = &dst.SelectorExpr{
-				X:   &dst.Ident{Name: pkgName},
-				Sel: &dst.Ident{Name: obj.Name()},
-			}
-		}
-
-		// Add type arguments if present (generics)
-		if len(typeArgs) == 1 {
-			expr = &dst.IndexExpr{
-				X:     expr,
-				Index: typeArgs[0],
-			}
-		} else if len(typeArgs) > 1 {
-			expr = &dst.IndexListExpr{
-				X:       expr,
-				Indices: typeArgs,
-			}
-		}
-
-		return expr
+		return typeNameToExpr(t.Obj(), t.TypeArgs(), qualifier)
 
 	case *types.Interface:
 		// For interface{}, return empty interface literal
@@ -192,4 +154,41 @@ func tupleToFieldList(tuple *types.Tuple, qualifier types.Qualifier) *dst.FieldL
 		fields.List = append(fields.List, field)
 	}
 	return fields
+}
+
+// typeNameToExpr renders a (possibly generic) named type or alias reference.
+func typeNameToExpr(obj *types.TypeName, args *types.TypeList, qualifier types.Qualifier) dst.Expr {
+	pkg := obj.Pkg()
+
+	var expr dst.Expr
+	if pkg == nil || (qualifier != nil && qualifier(pkg) == "") {
+		// Unqualified (same package or universe scope)
+		expr = &dst.Ident{Name: obj.Name()}
+	} else {
+		// Qualified with package
+		pkgName := pkg.Name()
+		if qualifier != nil {
+			if q := qualifier(pkg); q != "" {
+				pkgName = q
+			}
+		}
+		expr = &dst.SelectorExpr{
+			X:   &dst.Ident{Name: pkgName},
+			Sel: &dst.Ident{Name: obj.Name()},
+		}
+	}
+
+	// Add type arguments if present (generics)
+	var typeArgs []dst.Expr
+	if args != nil {
+		for i := 0; i < args.Len(); i++ {
+			typeArgs = append(typeArgs, TypeToExpr(args.At(i), qualifier))
+		}
+	}
+	if len(typeArgs) == 1 {
+		return &dst.IndexExpr{X: expr, Index: typeArgs[0]}
+	} else if len(typeArgs) > 1 {
+		return &dst.IndexListExpr{X: expr, Indices: typeArgs}
+	}
+	return expr
 }

@@ -26,7 +26,11 @@ type PathIterator struct {
 
 // PathMatch represents a matched path with extracted variables
 type PathMatch struct {
-	Path      string
+	Path string
+	// RelPath is the matched directory relative to the discovery base directory
+	// (the config file directory), using forward slashes. It is exposed to
+	// templates as the "match_path" variable.
+	RelPath   string
 	Variables map[string]string
 	// Container is the value exposed to templates as the "container" variable
 	// (with derived container_slug / container_path). It defaults to the value
@@ -132,6 +136,7 @@ func (pi *PathIterator) Iterate() ([]PathMatch, error) {
 			seen[key] = true
 			matches = append(matches, PathMatch{
 				Path:      path,
+				RelPath:   relPath,
 				Variables: variables,
 				Container: container,
 			})
@@ -259,12 +264,21 @@ func deriveVariable(vars map[string]string, k, v string) {
 // container name of a loop match (see PathMatch.Container).
 const ContainerVariable = "container"
 
+// MatchPathVariable is the name of the hydration variable holding the matched
+// directory relative to the discovery base directory (see PathMatch.RelPath),
+// e.g. "internal/app/adapter/pgsql". Use it to point source.path at the
+// matched directory regardless of which loop path produced the match.
+const MatchPathVariable = "match_path"
+
 // matchVariables returns all hydration variables of a match: derived capture
-// groups plus the derived "container" variable.
+// groups, the derived "container" variable and the "match_path" variable.
 func matchVariables(match PathMatch) map[string]string {
 	vars := DeriveVariables(match.Variables)
 	if match.Container != "" {
 		deriveVariable(vars, ContainerVariable, match.Container)
+	}
+	if match.RelPath != "" {
+		vars[MatchPathVariable] = match.RelPath
 	}
 	return vars
 }

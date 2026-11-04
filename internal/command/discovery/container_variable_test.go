@@ -36,6 +36,33 @@ func TestIterateSetsContainerToFirstGroup(t *testing.T) {
 	assert.Equal(t, matches[0].Container, "outbound/redis")
 }
 
+func TestIterateSetsRelPath(t *testing.T) {
+	tmpDir := t.TempDir()
+	writeGoDirs(t, tmpDir, "internal/app/adapter/pgsql")
+
+	it, err := discovery.NewPathIterator(tmpDir, "", `internal/app/adapter/(?P<module>[\w/]+)`)
+	assert.NilError(t, err)
+	matches, err := it.Iterate()
+	assert.NilError(t, err)
+	assert.Equal(t, len(matches), 1)
+	assert.Equal(t, matches[0].RelPath, "internal/app/adapter/pgsql")
+}
+
+func TestHydrateConfigMatchPathVariable(t *testing.T) {
+	cfg := &discovery.PlumberContainerConfig{
+		Name:      "{{ .module }}",
+		Container: discovery.ContainerPathConfig{Path: "./application_{{ .module_slug }}.go"},
+		Source:    &discovery.SourcePathConfig{Path: "./{{ .match_path }}/"},
+	}
+	hydrated := discovery.HydrateConfig(cfg, []discovery.PathMatch{
+		{RelPath: "internal/app/adapter/pgsql", Variables: map[string]string{"module": "pgsql"}, Container: "pgsql"},
+		{RelPath: "internal/app/domain/service/user", Variables: map[string]string{"module": "service/user"}, Container: "service/user"},
+	})
+	assert.Equal(t, hydrated[0].Source.Path, "./internal/app/adapter/pgsql/")
+	assert.Equal(t, hydrated[1].Name, "ServiceUser")
+	assert.Equal(t, hydrated[1].Source.Path, "./internal/app/domain/service/user/")
+}
+
 func TestHydrateConfigContainerVariable(t *testing.T) {
 	cfg := &discovery.PlumberContainerConfig{
 		Name:      "{{ .container }}",

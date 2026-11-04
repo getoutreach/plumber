@@ -41,7 +41,7 @@ func mergeFunc(
 		)
 	}
 
-	existingDecl := findFuncDecl(file, generated.Name.Name)
+	existingDecl := findMatchingFuncDecl(file, generated)
 	if existingDecl == nil {
 		return nil, fmt.Errorf(
 			"function %q not found in DST of file %q",
@@ -108,9 +108,7 @@ func addFunc(
 	if generated.Recv != nil && len(generated.Recv.List) > 0 {
 		recvTypeName := receiverTypeName(generated.Recv.List[0])
 		if recvTypeName != "" {
-			recvType, found := lo.Find(pkg.Types, func(t *model.Type) bool {
-				return t.Name == recvTypeName
-			})
+			recvType, found := lookupType(pkg, recvTypeName)
 			if found {
 				recvFile = pkg.File(recvType.Position.Filename)
 			} else if opts.preferOutput && !opts.generatedTypes[recvTypeName] {
@@ -184,16 +182,39 @@ func mergeParams(existing, generated *dst.FuncDecl, importMap map[string]string)
 	return nil
 }
 
-// findFuncDecl finds a function declaration by name in a dst.File.
+// findFuncDecl finds the first function or method declaration by name in a dst.File.
 func findFuncDecl(file *dst.File, name string) *dst.FuncDecl {
 	for _, decl := range file.Decls {
-		if fd, ok := decl.(*dst.FuncDecl); ok {
-			if fd.Name.Name == name {
-				return fd
-			}
+		if fd, ok := decl.(*dst.FuncDecl); ok && fd.Name.Name == name {
+			return fd
 		}
 	}
 	return nil
+}
+
+// findMatchingFuncDecl finds the declaration matching generated in a dst.File: a top-level
+// function by name, or a method by name and receiver type name. Functions and methods
+// sharing a name, and same-named methods of different types, are kept apart.
+func findMatchingFuncDecl(file *dst.File, generated *dst.FuncDecl) *dst.FuncDecl {
+	recv := funcReceiverTypeName(generated)
+	for _, decl := range file.Decls {
+		fd, ok := decl.(*dst.FuncDecl)
+		if !ok || fd.Name.Name != generated.Name.Name {
+			continue
+		}
+		if funcReceiverTypeName(fd) == recv {
+			return fd
+		}
+	}
+	return nil
+}
+
+// funcReceiverTypeName returns the receiver type name of a method, or "" for a function.
+func funcReceiverTypeName(fd *dst.FuncDecl) string {
+	if fd == nil || fd.Recv == nil || len(fd.Recv.List) == 0 {
+		return ""
+	}
+	return receiverTypeName(fd.Recv.List[0])
 }
 
 // receiverTypeName extracts the type name from a method receiver field.
@@ -217,12 +238,10 @@ func findExistingFunc(pkg *model.Package, generated *dst.FuncDecl) *model.Functi
 	if generated.Recv != nil && len(generated.Recv.List) > 0 {
 		recvTypeName := receiverTypeName(generated.Recv.List[0])
 		if recvTypeName != "" {
-			for _, t := range pkg.Types {
-				if t.Name == recvTypeName && t.Struct != nil {
-					for _, m := range t.Struct.Methods {
-						if m.Name == generated.Name.Name {
-							return m
-						}
+			if t, found := lookupType(pkg, recvTypeName); found && t.Struct != nil {
+				for _, m := range t.Struct.Methods {
+					if m.Name == generated.Name.Name {
+						return m
 					}
 				}
 			}

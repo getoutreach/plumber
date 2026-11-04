@@ -26,7 +26,13 @@ type ASTParser struct {
 
 // NewASTParser creates a new AST parser for the given paths
 func NewASTParser(paths ...string) (*ASTParser, error) {
-	parser, err := astx.NewParser(paths, astx.WithTypeInfo())
+	return NewASTParserWithOptions(paths)
+}
+
+// NewASTParserWithOptions creates a new AST parser for the given paths with
+// additional parser options (type information is always loaded).
+func NewASTParserWithOptions(paths []string, options ...astx.ParserOption) (*ASTParser, error) {
+	parser, err := astx.NewParser(paths, append([]astx.ParserOption{astx.WithTypeInfo()}, options...)...)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create AST parser: %w", err)
 	}

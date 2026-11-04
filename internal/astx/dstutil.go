@@ -219,11 +219,14 @@ func FindCallbackBody(call dst.Node, argument int) dst.Node {
 }
 
 // ToTypeDefinition converts a go/types.Type into its corresponding DST expression node,
-// handling named types, pointers, slices, and maps.
+// handling named types (including generic instantiations), pointers, slices, and maps.
 func ToTypeDefinition(t types.Type) dst.Expr {
 	switch t := t.(type) {
+	case *types.Alias:
+		// keep the alias name as declared by the user (e.g. conv.ConversionContext)
+		return typeNameDefinition(t.Obj(), t.TypeArgs())
 	case *types.Named:
-		return &dst.Ident{Name: t.Obj().Name(), Path: t.Obj().Pkg().Path()}
+		return typeNameDefinition(t.Obj(), t.TypeArgs())
 	case *types.Pointer:
 		return &dst.StarExpr{X: ToTypeDefinition(t.Elem())}
 	case *types.Slice:
@@ -236,4 +239,26 @@ func ToTypeDefinition(t types.Type) dst.Expr {
 	default:
 		return &dst.Ident{Name: t.String()}
 	}
+}
+
+// typeNameDefinition renders a (possibly generic) named type or alias reference.
+func typeNameDefinition(obj *types.TypeName, args *types.TypeList) dst.Expr {
+	var expr dst.Expr
+	if pkg := obj.Pkg(); pkg != nil {
+		expr = &dst.Ident{Name: obj.Name(), Path: pkg.Path()}
+	} else {
+		// universe scope type, e.g. error, any
+		expr = &dst.Ident{Name: obj.Name()}
+	}
+	if args == nil || args.Len() == 0 {
+		return expr
+	}
+	indices := make([]dst.Expr, 0, args.Len())
+	for i := range args.Len() {
+		indices = append(indices, ToTypeDefinition(args.At(i)))
+	}
+	if len(indices) == 1 {
+		return &dst.IndexExpr{X: expr, Index: indices[0]}
+	}
+	return &dst.IndexListExpr{X: expr, Indices: indices}
 }

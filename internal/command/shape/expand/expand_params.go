@@ -17,6 +17,7 @@ import (
 	"github.com/getoutreach/plumber/internal/astx"
 	"github.com/getoutreach/plumber/internal/command/shape/config"
 	"github.com/getoutreach/plumber/internal/command/shape/contract"
+	"github.com/getoutreach/plumber/internal/genius/gen"
 	"github.com/getoutreach/plumber/internal/render"
 	"github.com/getoutreach/plumber/query/model"
 )
@@ -216,6 +217,7 @@ func renderMacroContent(name, content string, data earlyTemplateData) (string, e
 		Delims(earlyLeftDelim, earlyRightDelim).
 		Option("missingkey=error").
 		Funcs(render.GenericFunctions()).
+		Funcs(gen.BaseFuncMap).
 		Funcs(sprig.TxtFuncMap()).
 		Parse(content)
 	if err != nil {

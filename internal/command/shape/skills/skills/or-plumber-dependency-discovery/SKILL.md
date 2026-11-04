@@ -135,6 +135,10 @@ For each captured variable `X`, three template variables are derived:
 Template helpers: `capitalize` (PascalCase from path), `slug` (replace `/` with `_`),
 `upper`, `lower`, `title`.
 
+Every match also exposes `{{ .match_path }}` — the full matched directory relative to the
+config file directory (e.g. `internal/app/adapter/pgsql`). Prefer `source.path: ./{{ .match_path }}/`
+when `loop.paths` contains patterns with different directory roots.
+
 Every match also exposes `{{ .container }}` / `{{ .container_slug }}` / `{{ .container_path }}`.
 The value is the `dependency_container` of the structure path (`plumber.path`) whose
 directory equals the matched directory (structures resolved from the `plumber.shape`
