@@ -311,10 +311,22 @@ func (a *Augmenter) addFieldsToStruct(
 
 		f := astx.FuncDeclaration(resolver, "DependencyResolverResolve")
 
-		defineFuncDeclaration.Body.List = append(defineFuncDeclaration.Body.List, f.Body.List...)
+		defineFuncDeclaration.Body.List = appendSpaced(defineFuncDeclaration.Body.List, f.Body.List...)
 	}
 
 	return result, neededPackages
+}
+
+// appendSpaced appends stmts to list separating every appended statement from the
+// preceding one with an empty line, so generated resolver blocks are not packed.
+func appendSpaced(list []dst.Stmt, stmts ...dst.Stmt) []dst.Stmt {
+	for _, stmt := range stmts {
+		if len(list) > 0 {
+			stmt.Decorations().Before = dst.EmptyLine
+		}
+		list = append(list, stmt)
+	}
+	return list
 }
 
 // determineFieldTypeExpr determines the appropriate plumber wrapper type for a provider
