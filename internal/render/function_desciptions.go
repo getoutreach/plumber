@@ -133,6 +133,19 @@ func FunctionsDescription() (desc contract.FunctionDescriptions, build func(
 		},
 		{
 			Description: contract.FunctionDescription{
+				Name: "type_variadic",
+				Description: `
+                    Render the type of a variadic argument: the element type of the slice spec prefixed with "..." ([]T -> ...T).
+                    Use it for arguments with .Variadic set (the last argument of a variadic function). Fails for non-slice types.
+                `,
+				Usage: `{{ if $m.Variadic }}{{ type_variadic $m.Type.Spec }}{{ else }}{{ type $m.Type.Spec }}{{ end }}`,
+			},
+			Func: func(c *EvaluationContext) any {
+				return variadicTypeRenderer(TypesRenderer(c.Context.GetPkgPath(), c.Context.GetModules(), c.Context.GetPathResolver()))
+			},
+		},
+		{
+			Description: contract.FunctionDescription{
 				Name:        "type_set",
 				Description: `Set the current type in the evaluation context. So the methods like type_method_definable can use it.`,
 				Usage:       `{{ type_set "MyType" }}`,

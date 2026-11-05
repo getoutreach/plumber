@@ -1,13 +1,15 @@
 {{ define "plumber/command/shape/interface/method/forward" -}}
-    {{template "plumber/command/shape/interface/method/call/arguments" .Scope.Method.Results -}}
-    = {{ .Scope.Ident }}.{{ .Scope.Method.Name }}(
-        {{template "plumber/command/shape/interface/method/call/arguments" .Scope.Method.Args }},
+    {{ with .Scope.Method.Results }}{{ template "plumber/command/shape/interface/method/call/arguments" . }} = {{ end -}}
+    {{ .Scope.Ident }}.{{ .Scope.Method.Name }}(
+        {{- with .Scope.Method.Args }}
+        {{ template "plumber/command/shape/interface/method/call/arguments" . }},
+        {{- end }}
     )
 {{end}}
 
 {{define "plumber/command/shape/interface/method/call/arguments" -}}
     {{ range $i, $m := . -}}
-    {{ if ne $i 0 }}, {{ end -}}{{ coalesce $m.Name $m.FallbackName }}
+    {{ if ne $i 0 }}, {{ end -}}{{ coalesce $m.Name $m.FallbackName }}{{ if $m.Variadic }}...{{ end }}
     {{- end -}}
 {{end}}
 
@@ -18,7 +20,7 @@
 {{define "plumber/command/shape/interface/initializer/params"}}
 {{end}}
 
-{{define "plumber/command/shape/interface/extra" -}}
+{{define "plumber/command/shape/interface/methods/extra" -}}
 {{end}}
 
 
@@ -27,7 +29,7 @@
 {{end}}
 {{define "plumber/command/shape/interface/method/params"}}
     {{ range $i, $m := $.Scope.Method.Args -}}
-    {{ coalesce $m.Name $m.FallbackName }} {{ type $m.Type.Spec }},
+    {{ coalesce $m.Name $m.FallbackName }} {{ if $m.Variadic }}{{ type_variadic $m.Type.Spec }}{{ else }}{{ type $m.Type.Spec }}{{ end }},
     {{- end }}
 {{end}}
 {{define "plumber/command/shape/interface/method/results"}}

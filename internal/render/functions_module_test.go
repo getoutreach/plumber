@@ -59,3 +59,19 @@ func TestModuleImportRegisters(t *testing.T) {
 	_, ok := c.Modules.Registrations()["example.com/app/domain/entity"]
 	assert.Assert(t, ok, "module_import must register the resolved module")
 }
+
+func TestVariadicTypeRenderer(t *testing.T) {
+	render := func(spec model.TypeSpec) (string, error) { return spec.FQN, nil }
+	r := variadicTypeRenderer(render)
+
+	got, err := r(model.TypeSpec{FQN: "[]time.Duration"})
+	assert.NilError(t, err)
+	assert.Equal(t, got, "...time.Duration")
+
+	got, err = r(model.TypeSpec{FQN: "[][]byte"})
+	assert.NilError(t, err)
+	assert.Equal(t, got, "...[]byte")
+
+	_, err = r(model.TypeSpec{FQN: "string"})
+	assert.ErrorContains(t, err, `type_variadic: expected a slice type, got "string"`)
+}

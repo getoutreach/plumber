@@ -468,7 +468,9 @@ func buildFunction(pkg *model.Package, obj *types.Func, node *model.TypeNode) *m
 	}
 
 	for i := 0; i < params; i++ {
-		f.Args = append(f.Args, buildVar(pkg, signature.Params().At(i)))
+		v := buildVar(pkg, signature.Params().At(i))
+		v.Variadic = signature.Variadic() && i == params-1
+		f.Args = append(f.Args, v)
 	}
 	unnamed := 0
 	for i := 0; i < results; i++ {

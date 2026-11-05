@@ -213,14 +213,17 @@ type (
 	// Var represents a variable, function argument, or struct field, including its name,
 	// type, documentation, annotations, and tags (for struct fields).
 	Var struct {
-		Package      *Package        `json:"-" yaml:"-"`
-		Name         string          `json:"name,omitempty" yaml:"name,omitempty"`
-		FallbackName string          `json:"fallbackName,omitempty" yaml:"fallbackName,omitempty"`
-		Doc          string          `json:"doc,omitempty" yaml:"doc,omitempty"`
-		Embedded     bool            `json:"embedded,omitempty" yaml:"embedded,omitempty"`
-		Annotations  Annotations     `json:"annotations,omitempty" yaml:"annotations,omitempty"`
-		Type         *TypeDefinition `json:"type" yaml:"type"`
-		Tags         []Tag
+		Package      *Package `json:"-" yaml:"-"`
+		Name         string   `json:"name,omitempty" yaml:"name,omitempty"`
+		FallbackName string   `json:"fallbackName,omitempty" yaml:"fallbackName,omitempty"`
+		Doc          string   `json:"doc,omitempty" yaml:"doc,omitempty"`
+		Embedded     bool     `json:"embedded,omitempty" yaml:"embedded,omitempty"`
+		// Variadic is set on the last argument of a variadic function (`args ...T`).
+		// Its Type is the slice type ([]T), as reported by go/types.
+		Variadic    bool            `json:"variadic,omitempty" yaml:"variadic,omitempty"`
+		Annotations Annotations     `json:"annotations,omitempty" yaml:"annotations,omitempty"`
+		Type        *TypeDefinition `json:"type" yaml:"type"`
+		Tags        []Tag
 		Position
 	}
 

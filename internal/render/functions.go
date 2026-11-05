@@ -118,6 +118,23 @@ func TypesRenderer(
 	}
 }
 
+// variadicTypeRenderer returns a template function rendering the type of a variadic
+// argument: the element type of the slice spec prefixed with "..." ([]T -> ...T).
+// Imports are registered by the underlying type renderer.
+func variadicTypeRenderer(render func(spec model.TypeSpec) (string, error)) func(spec model.TypeSpec) (string, error) {
+	return func(spec model.TypeSpec) (string, error) {
+		rendered, err := render(spec)
+		if err != nil {
+			return "", err
+		}
+		elem, ok := strings.CutPrefix(rendered, "[]")
+		if !ok {
+			return "", fmt.Errorf("type_variadic: expected a slice type, got %q", rendered)
+		}
+		return "..." + elem, nil
+	}
+}
+
 func annotation(o any, name string) *model.Annotation {
 	if n, ok := o.(model.AnnotationProvider); ok {
 		for _, ann := range n.GetAnnotations() {
