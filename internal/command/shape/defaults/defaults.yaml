@@ -358,6 +358,14 @@ plumber.shape:
               description: >-
                 A plain string value to inject into the template scope.
                 Mutually exclusive with "type".
+            optional:
+              type: string
+              enum: ["true", "false"]
+              description: >-
+                When "true", an empty "type" (e.g. an unset macro argument) or a
+                type not found in the inspected packages does not fail; the scope
+                value is set to nil (use it with "with" in templates). Malformed
+                FQNs still fail.
           oneOf:
             - required:
                 - type

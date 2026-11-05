@@ -117,7 +117,7 @@ These refine the behaviour of the active transformation.
 | `plumber:receiver` | `<ReceiverType>` | Override the receiver type for generated methods. |
 | `plumber:comment` | `<text>` | Append a comment to the generated declaration. |
 | `plumber:context` | `<pkg/Type> [matcher=<name>] [relative_to=<context\|structure:name\|FQN>]` | Used in **free-floating comment groups** to point the transformations following it at a specific model type (fully qualified). A group may contain several contexts; see [Multiple contexts](#multiple-contexts). Rejected on declarations. |
-| `plumber:scope` | `"<Name>" type="<FQN>" \| value="<VALUE>"` | Inject a resolved type into the template scope under `.Scope.Custom.<Name>`. Can be specified multiple times. |
+| `plumber:scope` | `"<Name>" type="<FQN>" [optional=true] \| value="<VALUE>"` | Inject a resolved type into the template scope under `.Scope.Custom.<Name>`. With `optional=true` an empty or unresolvable type yields nil instead of an error. Can be specified multiple times. |
 | `plumber:depends_on` | `<FQN>` | Skip the entire transformation when the referenced type cannot be resolved in the inspected packages; it is retried in the next pass once generated (see [Cascading passes](#cascading-passes)). Can be specified multiple times — every dependency must resolve. |
 | `plumber:notify` | `<handler> [key=value ...]` | Trigger a named handler at the end of the shape run. Named arguments are aggregated across all notifications targeting the same handler and passed to the handler's command template. |
 
@@ -280,6 +280,21 @@ Each `plumber:scope` annotation requires:
 
 The FQN must reference a type that is present in the inspected packages. Multiple
 `plumber:scope` annotations can appear on the same transformation.
+
+Add `optional=true` to make a type scope optional: an empty type (e.g. an unset macro
+argument) or a type that is not found does not fail — `.Scope.Custom.<Name>` is set to
+nil instead, so guard it with `with`. Malformed FQNs still fail.
+
+```yaml
+# macro annotation; adapter_row is an optional macro argument
+- name: plumber:scope
+  args: [AdapterRow]
+  namedArgs: { type: '{{ dig "adapter_row" "" .Source.NamedArgs }}', optional: "true" }
+```
+
+```
+{{ with $.Scope.Custom.AdapterRow }}{{ .Name }}{{ end }}
+```
 
 ---
 

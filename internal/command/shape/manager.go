@@ -7,6 +7,8 @@ package shape
 import (
 	"fmt"
 	"path"
+	"strconv"
+	"strings"
 
 	"github.com/dave/dst/decorator"
 	"github.com/dave/dst/decorator/resolver/goast"
@@ -362,8 +364,18 @@ func inflateCustomScope(ctx *contract.ShapingContext, transformer Transformer, p
 		fqnStr, hasType := sa.NamedArgs["type"]
 		value, hasValue := sa.NamedArgs["value"]
 
+		optional, err := scopeOptional(sa)
+		if err != nil {
+			return fmt.Errorf("plumber:scope %q: %w", name, err)
+		}
+
 		switch {
 		case hasType:
+			if optional && strings.TrimSpace(fqnStr) == "" {
+				// Optional scope with an empty type (e.g. an unset macro argument).
+				custom[name] = nil
+				continue
+			}
 			fqn, err := resolveFQN(ctx, transformer, fqnStr)
 			if err != nil {
 				return fmt.Errorf("failed to resolve FQN %q for plumber:scope %q: %w", fqnStr, name, err)
@@ -371,6 +383,10 @@ func inflateCustomScope(ctx *contract.ShapingContext, transformer Transformer, p
 
 			resolved := model.Packages(pkgs).TypeByFQN(fqn)
 			if resolved == nil {
+				if optional {
+					custom[name] = nil
+					continue
+				}
 				return fmt.Errorf("type %q not found in packages for plumber:scope %q", fqnStr, name)
 			}
 			custom[name] = resolved
@@ -382,6 +398,21 @@ func inflateCustomScope(ctx *contract.ShapingContext, transformer Transformer, p
 	}
 	scope["Custom"] = custom
 	return nil
+}
+
+// scopeOptional reports whether a plumber:scope annotation is marked optional=true.
+// An optional scope whose type is empty or not found in the inspected packages is set
+// to nil instead of failing; malformed FQNs and structure path errors still fail.
+func scopeOptional(a model.Annotation) (bool, error) {
+	v, ok := a.NamedArgs["optional"]
+	if !ok || v == "" {
+		return false, nil
+	}
+	b, err := strconv.ParseBool(v)
+	if err != nil {
+		return false, fmt.Errorf("invalid optional=%q, expected true or false", v)
+	}
+	return b, nil
 }
 
 // resolveFQN parses fqnStr, resolving relative package paths against the package holding
