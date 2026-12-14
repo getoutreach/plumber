@@ -37,7 +37,7 @@ func TestDependencyContainerLookup(t *testing.T) {
 	lookup, err := NewDependencyContainerLookup(defs, module, module)
 	assert.NilError(t, err)
 
-	base := filepath.Join(moduleDir, "internal/svc/adapter/outbound")
+	base := filepath.Join(moduleDir, "internal", "svc", "adapter", "outbound")
 	for _, dir := range []string{"pgsql", "mysql", "pgsql/"} {
 		name, ok := lookup(filepath.Join(base, dir))
 		assert.Assert(t, ok, dir)
@@ -46,7 +46,7 @@ func TestDependencyContainerLookup(t *testing.T) {
 
 	_, ok := lookup(filepath.Join(base, "redis"))
 	assert.Assert(t, !ok, "no dependency_container defined")
-	_, ok = lookup(filepath.Join(base, "pgsql/sub"))
+	_, ok = lookup(filepath.Join(base, "pgsql", "sub"))
 	assert.Assert(t, !ok, "only exact structure path directories match")
 
 	// Definitions are not mutated by the expansion.

@@ -1,6 +1,7 @@
 // Copyright 2026 Outreach Corporation. All Rights Reserved.
 
 // Description: This file implements structure command runner
+
 package shape
 
 import (

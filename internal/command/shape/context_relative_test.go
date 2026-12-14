@@ -50,9 +50,15 @@ func TestResolveContextRelativeTo(t *testing.T) {
 		{name: "relative fqn", resolver: &structure.NoopResolver{}, value: `"./".Worker`, want: dir},
 		{name: "absolute fqn", resolver: &structure.NoopResolver{}, value: `"` + pkg.Path + `".Worker`, want: dir},
 		{name: "structure", resolver: stubStructureResolver{dir: "/base"}, value: "structure:domain.entity", want: "/base/domain.entity"},
-		{name: "structure with extra", resolver: stubStructureResolver{dir: "/base"}, value: "structure:domain.entity/sub", want: "/base/domain.entity/sub"},
+		{
+			name: "structure with extra", resolver: stubStructureResolver{dir: "/base"},
+			value: "structure:domain.entity/sub", want: "/base/domain.entity/sub",
+		},
 		{name: "unknown structure", resolver: stubStructureResolver{dir: "/base"}, value: "structure:missing", wantErr: "not found"},
-		{name: "no structures configured", resolver: &structure.NoopResolver{}, value: "structure:domain.entity", wantErr: "no structure definitions configured"},
+		{
+			name: "no structures configured", resolver: &structure.NoopResolver{},
+			value: "structure:domain.entity", wantErr: "no structure definitions configured",
+		},
 		{name: "context", resolver: &structure.NoopResolver{}, value: "context", target: worker, want: dir},
 		{name: "context without target", resolver: &structure.NoopResolver{}, value: "context", wantErr: "requires a resolved context type"},
 		{name: "unknown type", resolver: &structure.NoopResolver{}, value: `"./".Missing`, wantErr: "not found in packages"},

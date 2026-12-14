@@ -87,7 +87,7 @@ func TestTypeResolve_Described(t *testing.T) {
 	}
 	assert.Assert(t, found, "type_resolve must be described with a description and usage")
 
-	pkgs, foo, _, _, _ := resolveFixture(t)
+	pkgs, foo, _, _, _ := resolveFixture(t) //nolint:dogsled // Why: only pkgs and foo are needed here.
 	fm, dispose := build(&Context{
 		ContextCloner: &render.RenderContext{Modules: render.NewModuleRegister()},
 		Ignores:       NewIgnores(),
@@ -131,7 +131,7 @@ type User struct {
 	pkgs, err := inspect.Inspect([]string{file}, dir)
 	assert.NilError(t, err)
 
-	user := model.Packages(pkgs).TypeByName("User")
+	user := pkgs.TypeByName("User")
 	assert.Assert(t, user != nil && user.Struct != nil)
 
 	resolve := typeResolve(pkgs)

@@ -25,7 +25,7 @@ import (
 // with mapping/entity/table as real sub-packages so selectors resolve to Ident.Path.
 // schemaSrc renders schema/schema.go given the fixture's base import path. Returns the
 // inspected schema package, its directory and the base import path.
-func schemaFixture(t *testing.T, name string, schemaSrc func(base string) string) (*model.Package, string, string) {
+func schemaFixture(t *testing.T, name string, schemaSrc func(base string) string) (schemaPkg *model.Package, schemaDir, importBase string) {
 	t.Helper()
 	root := mergeTestFixtureDir(t, name)
 	base := "github.com/getoutreach/plumber/internal/command/shape/testdata/" + name

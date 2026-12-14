@@ -15,7 +15,7 @@ import (
 
 // mergeConstRun inspects existing (as consts.go), merges generated and returns the
 // restored consts.go plus the number of modified files.
-func mergeConstRun(t *testing.T, name, existing, generated string) (string, int) {
+func mergeConstRun(t *testing.T, name, existing, generated string) (merged string, modified int) {
 	t.Helper()
 	pkg, dir := inspectVarFixture(t, name, map[string]string{
 		"consts.go": strings.ReplaceAll(existing, "PKG", name),

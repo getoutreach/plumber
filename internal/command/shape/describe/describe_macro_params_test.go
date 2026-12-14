@@ -79,7 +79,8 @@ func TestMDFormatMacroParamsAndSlots(t *testing.T) {
 		assert.Assert(t, strings.Contains(bundle, want), "missing %q in:\n%s", want, bundle)
 	}
 
-	plain := s[strings.Index(s, "### @plain"):]
+	_, plain, found := strings.Cut(s, "### @plain")
+	assert.Assert(t, found, "missing @plain section")
 	assert.Assert(t, !strings.Contains(plain, "**Params**"))
 	assert.Assert(t, !strings.Contains(plain, "**Slots**"))
 }
@@ -102,7 +103,9 @@ func TestStructuredFormatsMacroParamsAndSlots(t *testing.T) {
 	assert.Equal(t, parsed.Macros[0].Params[0]["name"], "Table.Model")
 	assert.Equal(t, parsed.Macros[0].Params[0]["required"], true)
 	assert.Equal(t, parsed.Macros[0].Slots[0]["name"], "schema")
-	assert.Assert(t, !strings.Contains(string(out[strings.Index(string(out), `"@plain"`):]), `"params"`))
+	_, afterPlain, found := strings.Cut(string(out), `"@plain"`)
+	assert.Assert(t, found, "missing @plain entry")
+	assert.Assert(t, !strings.Contains(afterPlain, `"params"`))
 
 	f, err = Format("yaml")
 	assert.NilError(t, err)

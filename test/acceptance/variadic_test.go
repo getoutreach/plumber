@@ -21,7 +21,8 @@ const forwardTemplate = `{{define "plumber/command/shape/interface/struct"}}
     next: next,
 {{end}}
 {{define "plumber/command/shape/interface/method/body"}}
-    {{ with $s := extend $ "Ident" (printf "%s.next" $.Scope.Receiver) }}{{ template "plumber/command/shape/interface/method/forward" $s }}{{ end }}
+    {{ with $s := extend $ "Ident"
+        (printf "%s.next" $.Scope.Receiver) }}{{ template "plumber/command/shape/interface/method/forward" $s }}{{ end }}
     return
 {{end}}`
 

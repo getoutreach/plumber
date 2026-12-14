@@ -84,8 +84,8 @@ func TestProcessLoopsMergesSharedDependencyContainer(t *testing.T) {
 	tmpDir := t.TempDir()
 	writeGoDirs(t, tmpDir, "adapter/outbound/pgsql", "adapter/outbound/mysql", "adapter/outbound/redis")
 
-	pgsql := filepath.Join(tmpDir, "adapter/outbound/pgsql")
-	mysql := filepath.Join(tmpDir, "adapter/outbound/mysql")
+	pgsql := filepath.Join(tmpDir, "adapter", "outbound", "pgsql")
+	mysql := filepath.Join(tmpDir, "adapter", "outbound", "mysql")
 	lookup := func(dir string) (string, bool) {
 		if dir == pgsql || dir == mysql {
 			return "database", true

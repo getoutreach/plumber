@@ -51,7 +51,7 @@ func countVarSpecs(pkg *model.Package, name string) int {
 }
 
 // inspectVarFixture writes files into a fresh fixture directory and inspects them.
-func inspectVarFixture(t *testing.T, name string, files map[string]string) (*model.Package, string) {
+func inspectVarFixture(t *testing.T, name string, files map[string]string) (pkg *model.Package, fixtureDir string) {
 	t.Helper()
 	dir := mergeTestFixtureDir(t, name)
 	paths := make([]string, 0, len(files))

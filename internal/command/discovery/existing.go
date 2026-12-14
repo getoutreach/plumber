@@ -12,10 +12,12 @@ import (
 	"github.com/getoutreach/plumber/internal/command/discovery/contract"
 )
 
+// Names used to recognise the root application container and plumber wrapper types.
 const (
 	// ApplicationContainerName is the name of the root application container struct.
 	ApplicationContainerName = "Container"
 
+	// plumberPackagePath is the import path of the plumber package declaring the dependency wrappers.
 	plumberPackagePath = "github.com/getoutreach/plumber"
 )
 

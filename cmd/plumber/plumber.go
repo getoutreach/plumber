@@ -40,6 +40,16 @@ const HoneycombDataset = ""
 
 // <<Stencil::Block(global)>>
 
+// Values shared by the CLI flag definitions.
+const (
+	// defaultConfigFile is the default path of the plumber configuration file.
+	defaultConfigFile = "plumber.yml"
+	// flagFormat is the name of the output format flag.
+	flagFormat = "format"
+	// formatUsage is the usage text of the output format flag.
+	formatUsage = "Output format: md, json, yaml"
+)
+
 // <</Stencil::Block>>
 
 // main is the entrypoint for the plumber CLI.
@@ -52,8 +62,8 @@ func main() {
 		Name:        "config",
 		Aliases:     []string{"c"},
 		Usage:       "Path to plumber.yaml configuration file",
-		DefaultText: "plumber.yml",
-		Value:       "plumber.yml",
+		DefaultText: defaultConfigFile,
+		Value:       defaultConfigFile,
 	}
 	// <</Stencil::Block>>
 
@@ -80,8 +90,8 @@ func main() {
 					Name:        "config",
 					Aliases:     []string{"c"},
 					Usage:       "Path to plumber.yaml configuration file",
-					DefaultText: "plumber.yml",
-					Value:       "plumber.yml",
+					DefaultText: defaultConfigFile,
+					Value:       defaultConfigFile,
 				},
 			},
 		},
@@ -141,9 +151,9 @@ func main() {
 					Description: "Describe all registered macros, options, and handlers",
 					Flags: []cli.Flag{
 						&cli.StringFlag{
-							Name:    "format",
+							Name:    flagFormat,
 							Aliases: []string{"f"},
-							Usage:   "Output format: md, json, yaml",
+							Usage:   formatUsage,
 							Value:   "md",
 						},
 					},
@@ -154,9 +164,9 @@ func main() {
 							Description: "Describe available template functions by category",
 							Flags: []cli.Flag{
 								&cli.StringFlag{
-									Name:    "format",
+									Name:    flagFormat,
 									Aliases: []string{"f"},
-									Usage:   "Output format: md, json, yaml",
+									Usage:   formatUsage,
 									Value:   "md",
 								},
 							},
@@ -167,9 +177,9 @@ func main() {
 							Description: "Describe registered structures and their paths",
 							Flags: []cli.Flag{
 								&cli.StringFlag{
-									Name:    "format",
+									Name:    flagFormat,
 									Aliases: []string{"f"},
-									Usage:   "Output format: md, json, yaml",
+									Usage:   formatUsage,
 									Value:   "md",
 								},
 							},
@@ -180,9 +190,9 @@ func main() {
 							Description: "Describe embedded and external plumber skills",
 							Flags: []cli.Flag{
 								&cli.StringFlag{
-									Name:    "format",
+									Name:    flagFormat,
 									Aliases: []string{"f"},
-									Usage:   "Output format: md, json, yaml",
+									Usage:   formatUsage,
 									Value:   "md",
 								},
 							},
@@ -229,7 +239,7 @@ func main() {
 			Flags: []cli.Flag{
 				fc,
 				&cli.StringFlag{
-					Name:    "format",
+					Name:    flagFormat,
 					Aliases: []string{"f"},
 					Value:   "",
 					Usage:   "Output format for inspect command (json or yaml)",

@@ -249,7 +249,8 @@ func TestSlotsErrors(t *testing.T) {
 }
 
 func TestStaticMacroContent(t *testing.T) {
-	in := "// plumber:context [[ .Params.A.Spec.FQN ]]\n// plumber:shape\n[[- if .Params.B ]]\n// plumber:output [[ .Params.B.Name ]].go\n[[- end ]]"
+	in := "// plumber:context [[ .Params.A.Spec.FQN ]]\n// plumber:shape\n" +
+		"[[- if .Params.B ]]\n// plumber:output [[ .Params.B.Name ]].go\n[[- end ]]"
 	assert.Equal(t, staticMacroContent(in),
 		"// plumber:context _\n// plumber:shape\n// plumber:output _.go")
 	plain := "// plumber:shape\n// plumber:output {{ .Type.Name }}.go"

@@ -180,23 +180,10 @@ func processApplication(
 	}
 
 	// Render application file if configured and not already present
-	if app.Application != nil && app.Application.Path != "" {
-		appPath := app.Application.Path
-		if !filepath.IsAbs(appPath) {
-			appPath = filepath.Join(baseDir, appPath)
-		}
-		if _, err := os.Stat(appPath); os.IsNotExist(err) {
-			fmt.Printf("  Rendering application file: %s\n", appPath)
-			renderer := discovery.NewTemplateRenderer(containerOpts, applicationOpts)
-			sourceModule := ""
-			if len(containers) > 0 && containers[0].config.Source != nil {
-				sourceModule = getSourceModulePath(baseDir, containers[0].config.Source.Path, app.Module)
-			}
-			if err := renderer.RenderApplication(appPath, app.Name, app, sourceModule); err != nil {
-				fmt.Printf("    ⚠ Warning: Failed to render application file: %v\n", err)
-			} else {
-				fmt.Printf("    ✓ Application file created from template at %s\n", appPath)
-			}
+	configuredAppPath := resolveApplicationPath(baseDir, app)
+	if configuredAppPath != "" {
+		if _, err := os.Stat(configuredAppPath); os.IsNotExist(err) {
+			renderApplicationFile(baseDir, configuredAppPath, app, containers, containerOpts, applicationOpts)
 		}
 	}
 
@@ -219,11 +206,8 @@ func processApplication(
 		generatedDirs = append(generatedDirs, filepath.Dir(info.containerPath))
 	}
 	appPath := ""
-	if app.Application != nil && app.Application.Path != "" {
-		appPath = app.Application.Path
-		if !filepath.IsAbs(appPath) {
-			appPath = filepath.Join(baseDir, appPath)
-		}
+	if configuredAppPath != "" {
+		appPath = configuredAppPath
 		generatedDirs = append(generatedDirs, filepath.Dir(appPath))
 		if _, err := os.Stat(appPath); err == nil {
 			// load the application package together with the sources so that
@@ -273,17 +257,45 @@ func processApplication(
 	}
 
 	// Phase 3: Augment application file with sub-container declarations
-	if app.Application != nil && app.Application.Path != "" {
-		appPath := app.Application.Path
-		if !filepath.IsAbs(appPath) {
-			appPath = filepath.Join(baseDir, appPath)
-		}
-		if err := augmentApplicationFile(appPath, containers); err != nil {
+	if configuredAppPath != "" {
+		if err := augmentApplicationFile(configuredAppPath, containers); err != nil {
 			return fmt.Errorf("failed to augment application file: %w", err)
 		}
 	}
 
 	return nil
+}
+
+// resolveApplicationPath returns the absolute path of the configured application file,
+// or an empty string when the application file is not configured.
+func resolveApplicationPath(baseDir string, app *discovery.Application) string {
+	if app.Application == nil || app.Application.Path == "" {
+		return ""
+	}
+	appPath := app.Application.Path
+	if !filepath.IsAbs(appPath) {
+		appPath = filepath.Join(baseDir, appPath)
+	}
+	return appPath
+}
+
+// renderApplicationFile renders the application file from its template. Failures are
+// reported as warnings because the application file is optional.
+func renderApplicationFile(
+	baseDir, appPath string, app *discovery.Application, containers []*containerInfo,
+	containerOpts, applicationOpts []gen.RenderOptionsFunc,
+) {
+	fmt.Printf("  Rendering application file: %s\n", appPath)
+	renderer := discovery.NewTemplateRenderer(containerOpts, applicationOpts)
+	sourceModule := ""
+	if len(containers) > 0 && containers[0].config.Source != nil {
+		sourceModule = getSourceModulePath(baseDir, containers[0].config.Source.Path, app.Module)
+	}
+	if err := renderer.RenderApplication(appPath, app.Name, app, sourceModule); err != nil {
+		fmt.Printf("    ⚠ Warning: Failed to render application file: %v\n", err)
+		return
+	}
+	fmt.Printf("    ✓ Application file created from template at %s\n", appPath)
 }
 
 func collectContainerInfo(

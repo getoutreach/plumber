@@ -41,12 +41,22 @@ plumber.shape:
         doc:
           description: >-
             Derives a view of the model and a view of its filter in one go.
-          usage: '@example.model_bundle'
+          usage: "@example.model_bundle"
         params:
-          - {name: Model, required: true, description: Model type to derive a view from}
-          - {name: Filter, description: Optional filter type to derive a view from}
+          - {
+              name: Model,
+              required: true,
+              description: Model type to derive a view from,
+            }
+          - {
+              name: Filter,
+              description: Optional filter type to derive a view from,
+            }
         slots:
-          - {name: model, description: Extra annotations of the model view derivation}
+          - {
+              name: model,
+              description: Extra annotations of the model view derivation,
+            }
         content: |
           // plumber:context [[ .Params.Model.Spec.FQN ]]
           // plumber:derive [[ .Params.Model.Name ]]View

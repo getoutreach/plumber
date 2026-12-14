@@ -34,6 +34,9 @@ import (
 //go:embed all:skills
 var skillsFS embed.FS
 
+// skillFileName is the name of the entry file of every skill.
+const skillFileName = "SKILL.md"
+
 // embeddedSkillsRoot is the path within skillsFS where skills are located.
 const embeddedSkillsRoot = "skills"
 
@@ -201,7 +204,7 @@ func loadExternalSkill(ext ExternalSource) (SkillInfo, error) {
 	if !info.IsDir() {
 		return SkillInfo{}, fmt.Errorf("external skill %q is not a directory", ext.Dir)
 	}
-	if _, err := os.Stat(filepath.Join(ext.Dir, "SKILL.md")); err != nil {
+	if _, err := os.Stat(filepath.Join(ext.Dir, skillFileName)); err != nil {
 		return SkillInfo{}, fmt.Errorf("external skill %q has no SKILL.md: %w", ext.Dir, err)
 	}
 	parent := filepath.Dir(ext.Dir)
@@ -243,7 +246,7 @@ func loadSkillInfo(src skillSource) (SkillInfo, error) {
 		src:    src,
 	}
 
-	skillMD := path(src.name, "SKILL.md")
+	skillMD := path(src.name, skillFileName)
 	if data, err := fs.ReadFile(src.fsys, skillMD); err == nil {
 		if fm := parseFrontmatter(data); fm != nil {
 			if desc, ok := fm["description"].(string); ok {
@@ -280,7 +283,7 @@ func listSkillFiles(src skillSource) ([]string, error) {
 		return nil, fmt.Errorf("walking skill %q: %w", src.name, err)
 	}
 	sort.Slice(files, func(i, j int) bool {
-		ai, aj := files[i] == "SKILL.md", files[j] == "SKILL.md"
+		ai, aj := files[i] == skillFileName, files[j] == skillFileName
 		switch {
 		case ai && !aj:
 			return true
@@ -423,7 +426,7 @@ func mergeSkill(skill SkillInfo, ctx TemplateContext) ([]byte, error) {
 			return nil, err
 		}
 		fm, body := splitFrontmatter(rendered)
-		if rel == "SKILL.md" && fm != nil {
+		if rel == skillFileName && fm != nil {
 			frontmatter = fm
 		}
 		if !strings.HasSuffix(strings.ToLower(rel), ".md") {
@@ -432,7 +435,7 @@ func mergeSkill(skill SkillInfo, ctx TemplateContext) ([]byte, error) {
 			continue
 		}
 		header := ""
-		if rel != "SKILL.md" {
+		if rel != skillFileName {
 			header = fmt.Sprintf("\n\n<!-- source: %s -->\n\n", rel)
 		}
 		bodyParts = append(bodyParts, header+strings.TrimRight(string(body), "\n")+"\n")

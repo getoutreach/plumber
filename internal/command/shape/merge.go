@@ -1,6 +1,9 @@
 // Copyright 2026 Outreach Corporation. All Rights Reserved.
 
-// Description: This file implements inplace merging of generated declarations into existing Go source files using the DST AST. Supported declaration kinds are functions/methods, structs, interfaces, named types whose underlying form is neither a struct nor an interface (basic-type definitions, slices, maps, channels, function types, generics, and aliases), package-level variables, and grouped or single constants.
+// Description: This file implements inplace merging of generated declarations into existing Go source files using the DST AST.
+// Supported declaration kinds are functions/methods, structs, interfaces, named types whose underlying form is neither a struct
+// nor an interface (basic-type definitions, slices, maps, channels, function types, generics, and aliases), package-level
+// variables, and grouped or single constants.
 
 package shape
 
@@ -123,93 +126,11 @@ func Merge(pkg *model.Package, file *dst.File, output string, opts ...MergeOptio
 			for _, spec := range d.Specs {
 				switch s := spec.(type) {
 				case *dst.TypeSpec:
-					// @overridden on the destination type: the existing declaration
-					// is authoritative, nothing (doc, fields, methods) is merged.
-					if existing, found := lookupType(pkg, s.Name.Name); found && typeOverridden(existing) {
-						continue
+					f, err := mergeTypeSpec(pkg, d, s, output, importMap)
+					if err != nil {
+						return nil, err
 					}
-					if t, ok := s.Type.(*dst.StructType); ok {
-						// Check generate:once: if the struct already exists, skip merging.
-						if hasGenerateOnce(d.Decs.Start) {
-							_, found := lookupType(pkg, s.Name.Name)
-							if found {
-								continue
-							}
-						}
-
-						currentType, found := lookupType(pkg, s.Name.Name)
-						if !found {
-							// Type not found — append the type declaration to the
-							// file specified by output (creating it if needed).
-							f, err := addTypeDecl(pkg, d, s, output, importMap)
-							if err != nil {
-								return nil, fmt.Errorf("failed to add type %q: %w", s.Name.Name, err)
-							}
-							recordFile(f)
-							continue
-						}
-						f, err := mergeStruct(currentType, d, s, t, importMap)
-						if err != nil {
-							return nil, fmt.Errorf("failed to merge struct %q: %w", s.Name.Name, err)
-						}
-						recordFile(f)
-					} else if t, ok := s.Type.(*dst.InterfaceType); ok {
-						// Check generate:once: if the interface already exists, skip merging.
-						if hasGenerateOnce(d.Decs.Start) {
-							_, found := lookupType(pkg, s.Name.Name)
-							if found {
-								continue
-							}
-						}
-
-						currentType, found := lookupType(pkg, s.Name.Name)
-						if !found {
-							// Interface not found — append to the output file.
-							f, err := addTypeDecl(pkg, d, s, output, importMap)
-							if err != nil {
-								return nil, fmt.Errorf("failed to add type %q: %w", s.Name.Name, err)
-							}
-							recordFile(f)
-							continue
-						}
-						f, err := mergeInterface(currentType, d, s, t, importMap)
-						if err != nil {
-							return nil, fmt.Errorf("failed to merge interface %q: %w", s.Name.Name, err)
-						}
-						recordFile(f)
-					} else {
-						// Catch-all for named types whose underlying form is neither
-						// a struct nor an interface: aliases (`type Foo = bar`),
-						// definitions over basic / array / map / chan / func types,
-						// and generic forms. The existing source is the source of
-						// truth; we never rewrite the underlying type expression
-						// on collision, only adopt or merge doc comments.
-						if hasGenerateOnce(d.Decs.Start) {
-							_, found := lookupType(pkg, s.Name.Name)
-							if found {
-								continue
-							}
-						}
-
-						currentType, found := lookupType(pkg, s.Name.Name)
-						if !found {
-							// Named type not found — append the type declaration
-							// to the file specified by output (creating it if
-							// needed). addTypeDecl preserves TypeSpec.Assign and
-							// TypeSpec.TypeParams so aliases and generics survive.
-							f, err := addTypeDecl(pkg, d, s, output, importMap)
-							if err != nil {
-								return nil, fmt.Errorf("failed to add type %q: %w", s.Name.Name, err)
-							}
-							recordFile(f)
-							continue
-						}
-						f, err := mergeNamedType(currentType, d, s)
-						if err != nil {
-							return nil, fmt.Errorf("failed to merge type %q: %w", s.Name.Name, err)
-						}
-						recordFile(f)
-					}
+					recordFile(f)
 				case *dst.ValueSpec:
 					if d.Tok == token.VAR {
 						f, err := mergeVar(pkg, d, s, output, importMap)
@@ -243,6 +164,60 @@ func Merge(pkg *model.Package, file *dst.File, output string, opts ...MergeOptio
 		inspect.HydrateFile(pkg, f)
 	}
 	return ordered, nil
+}
+
+// mergeTypeSpec merges a single generated type declaration into pkg. It returns the
+// destination file that was touched, or nil when the declaration is skipped
+// (@overridden destination or generate:once on an existing type).
+func mergeTypeSpec(pkg *model.Package, d *dst.GenDecl, s *dst.TypeSpec, output string, importMap map[string]string) (*dst.File, error) {
+	name := s.Name.Name
+	currentType, found := lookupType(pkg, name)
+
+	// @overridden on the destination type: the existing declaration
+	// is authoritative, nothing (doc, fields, methods) is merged.
+	if found && typeOverridden(currentType) {
+		return nil, nil
+	}
+	// Check generate:once: if the type already exists, skip merging.
+	if found && hasGenerateOnce(d.Decs.Start) {
+		return nil, nil
+	}
+	if !found {
+		// Type not found - append the declaration to the file specified by
+		// output (creating it if needed). addTypeDecl preserves TypeSpec.Assign
+		// and TypeSpec.TypeParams so aliases and generics survive.
+		f, err := addTypeDecl(pkg, d, s, output, importMap)
+		if err != nil {
+			return nil, fmt.Errorf("failed to add type %q: %w", name, err)
+		}
+		return f, nil
+	}
+
+	switch t := s.Type.(type) {
+	case *dst.StructType:
+		f, err := mergeStruct(currentType, d, s, t, importMap)
+		if err != nil {
+			return nil, fmt.Errorf("failed to merge struct %q: %w", name, err)
+		}
+		return f, nil
+	case *dst.InterfaceType:
+		f, err := mergeInterface(currentType, d, s, t, importMap)
+		if err != nil {
+			return nil, fmt.Errorf("failed to merge interface %q: %w", name, err)
+		}
+		return f, nil
+	default:
+		// Catch-all for named types whose underlying form is neither a struct
+		// nor an interface: aliases, definitions over basic / array / map / chan /
+		// func types, and generic forms. The existing source is the source of
+		// truth; the underlying type expression is never rewritten on collision,
+		// only doc comments are adopted or merged.
+		f, err := mergeNamedType(currentType, d, s)
+		if err != nil {
+			return nil, fmt.Errorf("failed to merge type %q: %w", name, err)
+		}
+		return f, nil
+	}
 }
 
 // MergeOption configures Merge behaviour.

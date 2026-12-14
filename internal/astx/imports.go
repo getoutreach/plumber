@@ -110,7 +110,7 @@ func AnnotateFieldIdents(field *dst.Field, importMap map[string]string) {
 
 // RewriteExpr recursively rewrites dst.Expr nodes, converting
 // SelectorExpr{X: pkgIdent, Sel: name} into Ident{Name: name, Path: pkgPath}.
-// nolint: funlen //Why: The recursive structure keeping for a clarity.
+// nolint: funlen,gocyclo //Why: The recursive structure keeping for a clarity.
 func RewriteExpr(expr dst.Expr, importMap map[string]string) dst.Expr {
 	if expr == nil {
 		return nil

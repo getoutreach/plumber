@@ -112,7 +112,7 @@ plumber.shape:
           macro body has plumber:slot_annotations <name>. The slot must be declared
           by the macro. plumber:param is not allowed inside a slot. Only allowed in
           free-floating comment groups.
-        usage: 'plumber:slot schema'
+        usage: "plumber:slot schema"
       schema:
         positional:
           type: array
@@ -130,7 +130,7 @@ plumber.shape:
           was not filled). The slot must be declared in the macro's slots list.
           Placing it after a nested macro invocation's plumber:slot forwards the
           caller's annotations into the nested macro's slot.
-        usage: 'plumber:slot_annotations schema'
+        usage: "plumber:slot_annotations schema"
       schema:
         positional:
           type: array

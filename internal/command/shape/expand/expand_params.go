@@ -26,7 +26,9 @@ import (
 // delimiters when the macro is expanded (before the target type is known), while
 // {{ }} templates stay untouched and are expanded later against the target type.
 const (
-	earlyLeftDelim  = "[["
+	// earlyLeftDelim opens an early template action.
+	earlyLeftDelim = "[["
+	// earlyRightDelim closes an early template action.
 	earlyRightDelim = "]]"
 )
 

@@ -14,6 +14,7 @@ import (
 	"github.com/getoutreach/plumber/query/model"
 )
 
+// Supported values of the fields_match method argument.
 const (
 	// FieldsMatchStrict matches fields by exact, case-sensitive name equality.
 	FieldsMatchStrict = "strict"

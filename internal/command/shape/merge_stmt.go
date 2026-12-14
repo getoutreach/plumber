@@ -1,8 +1,9 @@
 // Copyright 2026 Outreach Corporation. All Rights Reserved.
 
 // Description: This file implements statement-by-statement body merging for inplace function merge.
-// Template statements must appear as an ordered subsequence in the existing body. Each matched
+// Template statements are matched in order against the existing body. Each matched
 // statement is deep-merged to ensure call arguments and composite literal fields are present.
+// Missing statements are inserted after the last known statement.
 
 package shape
 
@@ -15,8 +16,8 @@ import (
 
 // mergeBody merges the generated (template) body into the existing function body.
 // If the existing body is empty, all template statements are inserted.
-// If the existing body is non-empty, template statements must appear as an ordered
-// subsequence — if any template statement cannot be found, an error is returned.
+// If the existing body is non-empty, template statements are matched in order; any
+// statement not found is inserted after the last known statement.
 func mergeBody(existing, generated *dst.BlockStmt, importMap map[string]string) error {
 	if existing == nil {
 		return fmt.Errorf("existing function body is nil")
@@ -32,26 +33,38 @@ func mergeBody(existing, generated *dst.BlockStmt, importMap map[string]string) 
 		return nil
 	}
 
-	// Non-empty body: template statements must be a subsequence
-	existingIdx := 0
+	// Non-empty body: walk template statements in order. Matched statements are
+	// deep-merged; missing ones are inserted right after the last known (matched or
+	// previously inserted) statement, or at the start if none is known yet.
+	cursor := 0     // next existing index to search from
+	lastKnown := -1 // index of last matched/inserted statement
 	for _, templateStmt := range generated.List {
-		found := false
-		for existingIdx < len(existing.List) {
-			if statementsMatch(existing.List[existingIdx], templateStmt) {
-				// Found — deep merge the matched statement
-				deepMergeStmt(existing.List[existingIdx], templateStmt, importMap)
-				existingIdx++
-				found = true
+		matchIdx := -1
+		for i := cursor; i < len(existing.List); i++ {
+			if statementsMatch(existing.List[i], templateStmt) {
+				matchIdx = i
 				break
 			}
-			existingIdx++
 		}
-		if !found {
-			return fmt.Errorf(
-				"template statement not found as subsequence in existing body: %s",
-				stmtKey(templateStmt),
-			)
+
+		if matchIdx >= 0 {
+			deepMergeStmt(existing.List[matchIdx], templateStmt, importMap)
+			lastKnown = matchIdx
+			cursor = matchIdx + 1
+			continue
 		}
+
+		// Not found: insert after last known statement.
+		s := dst.Clone(templateStmt).(dst.Stmt)
+		annotateStmt(s, importMap)
+		pos := lastKnown + 1
+		list := make([]dst.Stmt, 0, len(existing.List)+1)
+		list = append(list, existing.List[:pos]...)
+		list = append(list, s)
+		list = append(list, existing.List[pos:]...)
+		existing.List = list
+		lastKnown = pos
+		cursor = pos + 1
 	}
 
 	return nil
@@ -482,27 +495,6 @@ func exprKey(expr dst.Expr) string {
 		return "func(){}"
 	default:
 		return fmt.Sprintf("%T", e)
-	}
-}
-
-// stmtKey returns a human-readable key for a statement for error messages.
-func stmtKey(stmt dst.Stmt) string {
-	switch s := stmt.(type) {
-	case *dst.AssignStmt:
-		if len(s.Lhs) > 0 {
-			return fmt.Sprintf("assign(%s)", exprKey(s.Lhs[0]))
-		}
-		return "assign"
-	case *dst.ExprStmt:
-		return fmt.Sprintf("expr(%s)", exprKey(s.X))
-	case *dst.ReturnStmt:
-		return "return"
-	case *dst.DeclStmt:
-		return "decl"
-	case *dst.SwitchStmt:
-		return fmt.Sprintf("switch(%s)", exprKey(s.Tag))
-	default:
-		return fmt.Sprintf("%T", s)
 	}
 }
 

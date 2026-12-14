@@ -107,7 +107,7 @@ func TestMergeBody_SubsequencePresent(t *testing.T) {
 	}
 }
 
-func TestMergeBody_MissingStatement_Error(t *testing.T) {
+func TestMergeBody_MissingStatement_Appended(t *testing.T) {
 	existingBody := parseBody(t, `
 		a := new(Foo)
 	`)
@@ -116,10 +116,41 @@ func TestMergeBody_MissingStatement_Error(t *testing.T) {
 		return a
 	`)
 
-	importMap := map[string]string{}
-	err := mergeBody(existingBody, templateBody, importMap)
-	if err == nil {
-		t.Fatalf("expected error for missing template statement, got nil")
+	err := mergeBody(existingBody, templateBody, map[string]string{})
+	if err != nil {
+		t.Fatalf("mergeBody() error = %v", err)
+	}
+	if len(existingBody.List) != 2 {
+		t.Fatalf("expected 2 statements, got %d", len(existingBody.List))
+	}
+	if _, ok := existingBody.List[1].(*dst.ReturnStmt); !ok {
+		t.Fatalf("expected return appended last, got %T", existingBody.List[1])
+	}
+}
+
+func TestMergeBody_MissingStatement_InsertedAfterLastKnown(t *testing.T) {
+	existingBody := parseBody(t, `
+		a := new(Foo)
+		custom()
+		return a
+	`)
+	templateBody := parseBody(t, `
+		a := new(Foo)
+		register(a)
+		return a
+	`)
+
+	err := mergeBody(existingBody, templateBody, map[string]string{})
+	if err != nil {
+		t.Fatalf("mergeBody() error = %v", err)
+	}
+	if len(existingBody.List) != 4 {
+		t.Fatalf("expected 4 statements, got %d", len(existingBody.List))
+	}
+	// register(a) must directly follow a := new(Foo), before custom().
+	es, ok := existingBody.List[1].(*dst.ExprStmt)
+	if !ok || exprKey(es.X.(*dst.CallExpr).Fun) != "register" {
+		t.Fatalf("expected register() at index 1, got %T", existingBody.List[1])
 	}
 }
 

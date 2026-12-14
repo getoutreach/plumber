@@ -119,6 +119,7 @@ func HydrateFile(pkg *model.Package, file *dst.File) {
 				case *dst.TypeSpec:
 					hydrateTypeSpec(pkg, s, filename)
 				case *dst.ValueSpec:
+					// nolint:exhaustive // Why: We only handle VAR and CONST tokens here, other token types are not relevant for hydration
 					switch d.Tok {
 					case token.VAR:
 						hydrateValueSpec(pkg, s, filename)
