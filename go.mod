@@ -143,5 +143,5 @@ require (
 	github.com/getoutreach/gobox v1.111.4
 	github.com/google/go-cmp v0.7.0 // indirect
 	github.com/urfave/cli/v2 v2.27.7
-	golang.org/x/sync v0.20.0
+	golang.org/x/sync v0.21.0
 )

@@ -22,7 +22,7 @@ type Container struct {
 	Async         *Async
 	Database      *Database
 	Graphql       *Graphql
-	Grpc          *Grpc
+	GRPC          *GRPC
 	Service       *Service
 	Bugs          *Bugs
 	Scenario      *Scenario
@@ -32,7 +32,7 @@ type Container struct {
 // NewApplication returns instance of the root dependency container
 func NewApplication(ctx context.Context, cf *Config, definers ...Definer) *Container {
 	a := &Container{
-		Grpc:          new(Grpc),
+		GRPC:          new(GRPC),
 		Database:      new(Database),
 		Graphql:       new(Graphql),
 		Service:       new(Service),
@@ -42,7 +42,7 @@ func NewApplication(ctx context.Context, cf *Config, definers ...Definer) *Conta
 		OutboundRedis: new(OutboundRedis),
 	}
 	return plumber.DefineContainers(ctx, cf, definers, a,
-		a.Async, a.Database, a.Grpc, a.Graphql, a.Service, a.Bugs,
+		a.Async, a.Database, a.GRPC, a.Graphql, a.Service, a.Bugs,
 		a.Scenario,
 		a.OutboundRedis,
 	)

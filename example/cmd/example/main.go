@@ -27,7 +27,7 @@ func main() {
 			&a.Async.Publisher,
 			// All good so we can start other services in parallel
 			plumber.Parallel(
-				&a.Grpc.Server,
+				&a.GRPC.Server,
 				&a.Graphql.Server,
 			),
 		),
