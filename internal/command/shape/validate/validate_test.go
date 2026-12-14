@@ -9,7 +9,7 @@ import (
 
 	"github.com/getoutreach/plumber/internal/command/shape/config"
 	"github.com/getoutreach/plumber/query/model"
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v4"
 	"gotest.tools/v3/assert"
 )
 

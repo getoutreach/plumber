@@ -11,7 +11,7 @@ import (
 	"fmt"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v4"
 )
 
 // StructuresFormatter renders a StructuresDescription into a specific output

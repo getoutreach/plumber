@@ -23,7 +23,7 @@ import (
 	"sort"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v4"
 )
 
 // skillsFS embeds every file under the skills/ directory. Each top-level

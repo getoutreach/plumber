@@ -12,9 +12,7 @@
       "envFile": "${workspaceFolder}/.vscode/private.env",
       "go.testEnvFile": "${workspaceFolder}/.vscode/private.env",
       "program": "${workspaceFolder}/cmd/plumber/",
-      "buildFlags": "-tags=or_dev",
-      "workingDirectory": "${workspaceFolder}/example",
-      "args": ["discovery", "--config", "plumber.yaml"]
+      "buildFlags": "-tags=or_dev"
     },
     {
       "name": "Attach to dev container",
@@ -40,14 +38,14 @@
         // Maps the go module cache on the host to the persistent volume used by devspaces.
         // These should be the respective values of `go env GOMODCACHE`.
         {
-          "from": "${env:HOME}/.asdf/installs/golang/1.25.7/packages/pkg/mod",
-          "to": "/home/dev/.asdf/installs/golang/1.25.7/packages/pkg/mod"
+          "from": "${env:HOME}/.asdf/installs/golang/1.27.4/packages/pkg/mod",
+          "to": "/home/dev/.asdf/installs/golang/1.27.4/packages/pkg/mod"
         },
         {
           // Maps the standard library location on the host to the location in the devspace.
           // This enables debugging standard library code.
-          "from": "${env:HOME}/.asdf/installs/golang/1.25.7/go/src",
-          "to": "/home/dev/.asdf/installs/golang/1.25.7/go/src"
+          "from": "${env:HOME}/.asdf/installs/golang/1.27.4/go/src",
+          "to": "/home/dev/.asdf/installs/golang/1.27.4/go/src"
         }
       ]
     },

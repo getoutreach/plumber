@@ -7,7 +7,7 @@ package config
 
 import (
 	"github.com/getoutreach/plumber/internal/command/template"
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v4"
 )
 
 // TargetConfig holds parameters for single-type targeted mode where a specific type is

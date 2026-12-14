@@ -17,7 +17,7 @@ import (
 	"github.com/getoutreach/plumber/internal/command/shape/config"
 	"github.com/getoutreach/plumber/query/model"
 	"github.com/santhosh-tekuri/jsonschema"
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v4"
 )
 
 // CompiledSchema holds pre-compiled JSON Schema objects for validating

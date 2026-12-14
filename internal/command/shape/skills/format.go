@@ -11,7 +11,7 @@ import (
 	"strings"
 
 	"github.com/getoutreach/plumber/internal/command/shape/describe"
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v4"
 )
 
 // Formatter renders a slice of SkillInfo into a specific output format.

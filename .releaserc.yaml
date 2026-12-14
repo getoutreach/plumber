@@ -8,6 +8,7 @@ plugins:
           release: patch
         - type: perf
           release: patch
+
   # Build the binaries
   - - "@semantic-release/exec"
     # We use generateNotesCmd instead of a different step because it has access

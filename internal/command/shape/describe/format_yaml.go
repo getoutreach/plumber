@@ -4,7 +4,7 @@
 
 package describe
 
-import "gopkg.in/yaml.v3"
+import "go.yaml.in/yaml/v4"
 
 // yamlFormatter implements the Formatter interface to render the Description in YAML format.
 type yamlFormatter struct{}

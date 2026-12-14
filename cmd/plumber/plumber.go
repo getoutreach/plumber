@@ -257,6 +257,7 @@ func main() {
 	gcli.Run(ctx, cancel, &app, &gcli.Config{
 		Logger: log,
 		Telemetry: gcli.TelemetryConfig{
+			Disabled: false,
 			Otel: gcli.TelemetryOtelConfig{
 				Dataset:         HoneycombDataset,
 				HoneycombAPIKey: cfg.SecretData(HoneycombTracingKey),
