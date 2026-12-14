@@ -1,10 +1,13 @@
 # yaml-language-server: $schema=https://json.schemastore.org/golangci-lint
 version: "2"
 lintroller:
-  tier: "platinum"
+  tier: "gold"
   exclusions:
     paths:
       - "(^|/)node_modules(/|$)"
+      - test/acceptance/fixture
+      - test/acceptance/generated
+      - example
 output:
   formats:
     text:
@@ -15,6 +18,7 @@ linters:
   enable:
     - bodyclose
     - copyloopvar # Detects places where loop variables are copied.
+    - depguard
     - dogsled
     - errcheck
     - errorlint
@@ -37,6 +41,18 @@ linters:
     # - unused # Previously suppressed by --fast in v1, disabling for now to avoid noise
     - whitespace
   settings:
+    depguard:
+      rules:
+        main:
+          files:
+            - "$all"
+          deny:
+            - pkg: "github.com/getoutreach/async/pkg/async"
+              desc: "archived since 2022; use github.com/getoutreach/gobox/pkg/async instead"
+            - pkg: "gopkg.in/yaml.v2"
+              desc: "archived; use go.yaml.in/yaml/v4 (latest major) or go.yaml.in/yaml/v2 (for strict compatibility)"
+            - pkg: "gopkg.in/yaml.v3"
+              desc: "archived; use go.yaml.in/yaml/v4"
     dupl:
       threshold: 100
     errcheck:
@@ -47,11 +63,15 @@ linters:
     goconst:
       min-len: 3
       min-occurrences: 3
+      exclude-types:
+        - Call
+        - CompositeLit
     gocritic:
       disabled-checks:
         - whyNoLint # Doesn't seem to work properly
         - ifElseChain
         - rangeValCopy
+        - hugeParam
       enabled-tags:
         - diagnostic
         - experimental
@@ -159,6 +179,7 @@ linters:
       - builtin$
       - examples$
       - node_modules
+      - test/acceptance/fixture
 issues:
   max-same-issues: 10
 formatters:

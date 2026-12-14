@@ -8,10 +8,38 @@ lockfile="$DIR/../stencil.lock"
 serviceYaml="$DIR/../service.yaml"
 gojqVersion="v0.12.18"
 
-# get_absolute_path returns the absolute path of a file
-get_absolute_path() {
-  python="$(command -v python3 || command -v python)"
-  "$python" -c "import os,sys; print(os.path.realpath(sys.argv[1]))" "$1"
+# download fetches a URL into a file, retrying a few times because release
+# downloads from GitHub fail now and then. The download tools print their own
+# errors, so the HTTP status ends up in the log. A partial download is never
+# left behind at the destination.
+download() {
+  local url="$1" dest="$2"
+  local attempt maxAttempts=5
+  local tmp="$dest.$$.tmp"
+
+  for ((attempt = 1; attempt <= maxAttempts; attempt++)); do
+    if command -v busybox >/dev/null; then
+      busybox wget --quiet --output-document "$tmp" "$url" && break
+    elif command -v wget >/dev/null; then
+      wget --no-verbose --output-document "$tmp" "$url" && break
+    elif command -v curl >/dev/null; then
+      curl --fail --location --silent --show-error --output "$tmp" "$url" && break
+    else
+      echo "No download tool found (looked for busybox, wget, curl)" >&2
+      return 1
+    fi
+
+    rm -f "$tmp"
+    if ((attempt < maxAttempts)); then
+      echo "Download of $url failed (attempt $attempt of $maxAttempts), retrying" >&2
+      sleep $((attempt * 5))
+    fi
+  done
+
+  if [[ ! -e $tmp ]]; then
+    return 1
+  fi
+  mv "$tmp" "$dest"
 }
 
 # gojq returns the path to a JIT-downloaded gojq binary.
@@ -45,20 +73,7 @@ gojq() {
 
     local gojqURL="https://github.com/itchyny/gojq/releases/download/$gojqVersion/$archive"
     local archivePath="$gjDir/$archive"
-    if [[ ! -e $archivePath ]]; then
-      if command -v busybox >/dev/null; then
-        busybox wget --quiet --output-document "$archivePath" "$gojqURL"
-      elif command -v wget >/dev/null; then
-        wget --quiet --output-document "$archivePath" "$gojqURL"
-      elif command -v curl >/dev/null; then
-        curl --fail --location --silent --output "$archivePath" "$gojqURL"
-      else
-        echo "No download tool found (looked for busybox, wget, curl)" >&2
-        exit 1
-      fi
-    fi
-
-    if [[ ! -e $archivePath ]]; then
+    if [[ ! -e $archivePath ]] && ! download "$gojqURL" "$archivePath"; then
       echo "Failed to download gojq ($gojqURL)" >&2
       exit 1
     fi
@@ -98,7 +113,7 @@ if [[ ! -e $libDir ]] || [[ $existingVersion != "$version" ]] || [[ ! -e "$libDi
     # to map the local devbase into the bootstrap dir
 
     path=$(get_field_from_yaml '.replacements["github.com/getoutreach/devbase"]' "$serviceYaml")
-    absolute_path=$(get_absolute_path "$path")
+    absolute_path=$(realpath "$path")
 
     ln -sf "$absolute_path" "$libDir"
   else

@@ -1,0 +1,11 @@
+package model
+
+// plumber:context "../entity".Worker relative_to=context
+// plumber:shape
+// plumber:template worker.describe
+// plumber:mode inplace
+// plumber:output worker_describe.go
+// plumber:scope "Owner" type="./".Owner
+
+// Placeholder keeps the comment group above detached from any declaration.
+var Placeholder = 1

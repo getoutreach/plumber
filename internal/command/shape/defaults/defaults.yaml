@@ -1,0 +1,474 @@
+plumber.shape:
+  options:
+    # --- Option annotations ---
+    - name: "plumber:template"
+      doc:
+        description: >-
+          Specifies the template to use for code generation. Multiple template
+          names can be provided as positional arguments, and the annotation may
+          be repeated. All template names are flattened into a single list.
+      schema:
+        positional:
+          type: array
+          minItems: 1
+          items:
+            name: name
+            type: string
+            description: Template name to load for rendering.
+
+    - name: "plumber:ignore"
+      doc:
+        description: >-
+          Specifies a template group to ignore, allowing for selective exclusion
+          of templates during code generation. May be repeated to ignore multiple
+          groups.
+      schema:
+        positional:
+          type: array
+          minItems: 1
+          items:
+            type: string
+            description: Template group identifier to exclude from rendering.
+
+    - name: "plumber:context"
+      doc:
+        description: >-
+          Specifies the context for the transformation. Supports two modes:
+          single type (plumber:context "pkg/path".TypeName) targeting a single
+          type by FQN, and package matcher (plumber:context pkg/path matcher=<name>)
+          targeting all types in the package that match the named matcher's rules.
+          Only allowed in free-floating comment groups (also when produced by a
+          macro). A comment group may contain several plumber:context annotations;
+          each one applies to the transformations following it up to the next
+          plumber:context.
+      schema:
+        positional:
+          type: array
+          minItems: 1
+          maxItems: 1
+          items:
+            type: string
+            description: >-
+              Fully-qualified type name (e.g. "pkg/path".TypeName) in single-type
+              mode, or package import path in package-matcher mode.
+        named:
+          type: object
+          properties:
+            matcher:
+              type: string
+              description: >-
+                Name of a configured matcher to apply against all types in the
+                target package. Required for package-matcher mode.
+            relative_to:
+              type: string
+              description: >-
+                Base directory for a relative plumber:output (and the output
+                filename template data) of the segment, instead of the directory
+                of the file holding the comment. Either `context` (the directory
+                declaring the context type itself, resolved per matched type in
+                matcher mode), a structure path (structure:<name>[/extra], which
+                does not need to contain any type yet) or a type FQN ("pkg/path".Type, "./rel".Type,
+                "structure:<name>".Type) whose declaring file directory is used.
+                Relative FQNs in plumber:scope / plumber:depends_on keep resolving
+                against the comment's package.
+
+    - name: "plumber:param"
+      doc:
+        description: >-
+          Declares a typed parameter of the macros invoked in the same
+          free-floating comment group. The type FQN supports relative ("./") and
+          structure ("structure:...") package paths. The type is an implicit
+          dependency: while it is not found in the inspected packages the whole
+          comment group is skipped (and retried in later passes of the run, once
+          generated). Dotted names are nested, so params are available as
+          .Params.<A>.<B> in macro content ([[ ]]) and annotation value ({{ }})
+          templates, and as $.Scope.Params in render templates. Only allowed in
+          free-floating comment groups; position within the group does not matter.
+        usage: 'plumber:param "Table.Model" type=`"structure:adapter.model".Article`'
+      schema:
+        positional:
+          type: array
+          minItems: 1
+          maxItems: 1
+          items:
+            type: string
+            description: Dotted param name, e.g. "Table.Model".
+        named:
+          type: object
+          required:
+            - type
+          properties:
+            type:
+              type: string
+              description: FQN of the param type.
+
+    - name: "plumber:slot"
+      doc:
+        description: >-
+          Caller side of a macro slot. The annotations following plumber:slot
+          <name> (up to the next plumber:slot, the next macro invocation, the next
+          plumber:context or the end of the comment group) are routed into the
+          named slot of the nearest macro invocation above and inserted where the
+          macro body has plumber:slot_annotations <name>. The slot must be declared
+          by the macro. plumber:param is not allowed inside a slot. Only allowed in
+          free-floating comment groups.
+        usage: "plumber:slot schema"
+      schema:
+        positional:
+          type: array
+          minItems: 1
+          maxItems: 1
+          items:
+            type: string
+            description: Slot name declared by the macro.
+
+    - name: "plumber:slot_annotations"
+      doc:
+        description: >-
+          Definition side of a macro slot, used in macro content. Replaced by the
+          annotations the caller routed into the named slot (nothing when the slot
+          was not filled). The slot must be declared in the macro's slots list.
+          Placing it after a nested macro invocation's plumber:slot forwards the
+          caller's annotations into the nested macro's slot.
+        usage: "plumber:slot_annotations schema"
+      schema:
+        positional:
+          type: array
+          minItems: 1
+          maxItems: 1
+          items:
+            type: string
+            description: Slot name declared by the macro.
+
+    - name: "plumber:comment"
+      singular: true
+      doc:
+        description: >-
+          Allows adding a comment to the generated code, which can be used
+          for documentation or clarification purposes. The comment text is
+          rendered as a Go comment line in the output.
+      schema:
+        positional:
+          type: array
+          minItems: 1
+          maxItems: 1
+          items:
+            type: string
+            description: Comment text to add to the generated code.
+
+    - name: "plumber:name"
+      singular: true
+      doc:
+        description: >-
+          Specifies a custom name for the generated type or function,
+          overriding the default naming convention. Supports Go template
+          expansion when implied by a macro.
+      schema:
+        positional:
+          type: array
+          minItems: 1
+          maxItems: 1
+          items:
+            type: string
+            description: >-
+              Custom name for the generated type or function. Supports Go
+              template expansion when implied by a macro.
+
+    - name: "plumber:receiver"
+      singular: true
+      doc:
+        description: >-
+          Specifies the receiver variable name for generated methods. Defaults
+          to the first character of the lowercased plumber:name value, or "r"
+          if no name is set.
+      schema:
+        positional:
+          type: array
+          maxItems: 1
+          items:
+            type: string
+            description: >-
+              Receiver variable name for generated methods (e.g. "s"). Defaults
+              to the first character of the lowercased plumber:name value, or
+              "r" if no name is set.
+
+    - name: "plumber:filter"
+      doc:
+        description: >-
+          Specifies a filter to apply to the node's fields or methods,
+          enabling selective code generation based on annotations. May be
+          repeated to apply multiple filters.
+      schema:
+        positional:
+          type: array
+          minItems: 1
+          maxItems: 2
+          items:
+            - type: string
+              description: Filter function name.
+            - type: string
+              description: >-
+                Filter argument. Required when filter function is
+                "annotation.has:{annotation_name}" — specifies the annotation name to check for.
+        named:
+          type: object
+          properties:
+            subject:
+              type: string
+              description: >-
+                Scopes the filter to a named group (e.g. "fields"). Filters
+                without subject apply to all groups.
+
+    - name: "plumber:mixin"
+      doc:
+        description: >-
+          Includes a named mixin's annotations into the current transformer,
+          allowing for code reuse and composition across different templates.
+          May be repeated to include multiple mixins.
+      schema:
+        positional:
+          type: array
+          minItems: 1
+          maxItems: 1
+          prefixItems:
+            type: string
+            description: >-
+              Name of the mixin to include. Must match a configured
+              plumber.mixin name in the YAML config.
+
+    - name: "plumber:output"
+      singular: true
+      doc:
+        description: >-
+          Specifies the output file path for the generated code, allowing for
+          flexible file organization and output management. Supports Go
+          template expansion. Relative paths are resolved against the directory
+          of the annotated source (for plumber:context blocks the file holding
+          the comment). In inplace mode an explicitly set output receives all
+          new declarations, including new methods whose receiver type lives in
+          another file (e.g. the plumber:context type); existing declarations
+          are merged where they are.
+      schema:
+        positional:
+          type: array
+          maxItems: 1
+          items:
+            type: string
+            description: >-
+              Output file path for the generated code. Supports Go template
+              expansion (e.g. '{{ filename_suffixed "filter" }}').
+            default: generated.go
+
+    - name: "plumber:mode"
+      singular: true
+      doc:
+        description: >-
+          Specifies the mode of code generation. "generated" creates new files,
+          "inplace" modifies existing files in place.
+      schema:
+        positional:
+          type: array
+          maxItems: 1
+          items:
+            type: string
+            description: The code generation mode.
+            enum:
+              - generated
+              - inplace
+            default: generated
+
+    - name: "plumber:field_wrapper"
+      singular: true
+      doc:
+        description: >-
+          Specifies a configured wrapper to apply to a struct field's type,
+          enabling custom field-level code generation such as adding tags,
+          validation, or other field-specific logic.
+      schema:
+        positional:
+          type: array
+          minItems: 1
+          maxItems: 1
+          items:
+            type: string
+            description: >-
+              Name of a configured wrapper (plumber.wrapper) to apply to the
+              struct field's type.
+
+    - name: "plumber:query"
+      singular: true
+      doc:
+        description: >-
+          Specifies a query entry point that searches for entities matching
+          a regex pattern within a defined scope and populates an annotated
+          slice variable with compatible results.
+      schema:
+        positional:
+          type: array
+          minItems: 1
+          maxItems: 1
+          items:
+            type: string
+            description: Regex pattern to match entity names within the scope.
+        named:
+          type: object
+          required:
+            - scope
+          properties:
+            scope:
+              type: string
+              description: >-
+                Package path or type FQN to search within. Supported formats:
+                "." (current package), ".TypeName" (type in current package),
+                "./<relpath>" (relative package), "pkg/path" (absolute package),
+                or "pkg/path.TypeName" (type FQN).
+            receiver:
+              type: string
+              description: >-
+                Variable name to qualify field/method access (e.g. "r" produces
+                "r.MethodName"). Required when scope resolves to a named type.
+
+    - name: "plumber:scope"
+      doc:
+        description: >-
+          Injects a resolved type or value into the template scope under
+          .Scope.Custom.<name>, allowing templates to access additional type
+          information beyond the subject type. May be repeated.
+      schema:
+        positional:
+          type: array
+          minItems: 1
+          maxItems: 1
+          items:
+            type: string
+            description: >-
+              Key name under which the resolved value is stored in
+              .Scope.Custom.
+        named:
+          type: object
+          properties:
+            type:
+              type: string
+              description: >-
+                FQN of a type to resolve (e.g. "pkg/path".TypeName). The
+                resolved type is injected into the template scope. Mutually
+                exclusive with "value".
+            value:
+              type: string
+              description: >-
+                A plain string value to inject into the template scope.
+                Mutually exclusive with "type".
+            optional:
+              type: string
+              enum: ["true", "false"]
+              description: >-
+                When "true", an empty "type" (e.g. an unset macro argument) or a
+                type not found in the inspected packages does not fail; the scope
+                value is set to nil (use it with "with" in templates). Malformed
+                FQNs still fail.
+          oneOf:
+            - required:
+                - type
+            - required:
+                - value
+
+    - name: "plumber:depends_on"
+      doc:
+        description: >-
+          Declares a hard dependency on another type by FQN. The transformation
+          is silently skipped (no error) when the referenced type cannot be
+          resolved within the inspected packages. Skipped transformations are
+          retried in the next pass of the run after the code generated by the
+          previous pass has been re-inspected (up to maxPasses, default 5), so
+          dependencies produced by other transformations cascade in a single
+          run. May be specified multiple times; every dependency must resolve
+          for the transformation to run.
+      schema:
+        positional:
+          type: array
+          minItems: 1
+          maxItems: 1
+          items:
+            type: string
+            description: >-
+              Fully-qualified type name (e.g. "pkg/path".TypeName). Supports
+              relative FQNs and structure path resolution.
+
+    - name: "plumber:notify"
+      doc:
+        description: >-
+          Triggers a named handler with optional named arguments at the end of
+          the shape run. Named arguments are aggregated across all notifications
+          targeting the same handler and passed to the handler command template.
+          May be repeated.
+      schema:
+        positional:
+          type: array
+          minItems: 1
+          maxItems: 1
+          items:
+            type: string
+            description: >-
+              Handler name. Must match a configured plumber.handler name.
+        named:
+          type: object
+          additionalProperties:
+            type: string
+            description: >-
+              Named arguments passed through to the handler. All named args
+              across multiple plumber:notify annotations targeting the same
+              handler are aggregated per key into string lists.
+
+    # --- Transformation annotations ---
+    - name: "plumber:derive"
+      doc:
+        description: >-
+          Entry-point annotation that derives a new type from the annotated
+          struct, allowing for custom type transformations and generation based
+          on the original node's structure and annotations. Only accepts struct
+          types.
+      schema:
+        positional:
+          type: array
+          maxItems: 1
+          items:
+            type: string
+            name: name
+            description: >-
+              Default name for the derived type. Promoted to plumber:name if no
+              explicit plumber:name annotation follows.
+      handler: "plumber[shape.file]"
+
+    - name: "plumber:shape"
+      doc:
+        description: >-
+          Entry-point annotation that processes the annotated struct or
+          interface, enabling transformations based on the node's annotations
+          and structure.
+      schema:
+        positional:
+          type: array
+          maxItems: 1
+          items:
+            type: string
+            name: name
+            description: >-
+              Default name for the generated type. Promoted to plumber:name if
+              no explicit plumber:name annotation follows.
+      handler: "plumber[shape.file]"
+
+    - name: "plumber:render"
+      doc:
+        description: >-
+          Entry-point annotation that renders the annotated struct using a
+          specified template, allowing for custom rendering of the node's code.
+          Only accepts struct types.
+      schema:
+        positional:
+          type: array
+          maxItems: 1
+          items:
+            type: string
+            description: >-
+              Default name for the rendered type. Promoted to plumber:name if
+              no explicit plumber:name annotation follows.

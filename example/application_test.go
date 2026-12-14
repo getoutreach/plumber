@@ -30,7 +30,7 @@ func TestApplicationManually(t *testing.T) {
 		&a.Database.BatchingRepository,
 		&a.Async.Publisher,
 		&a.GRPC.Server,
-		&a.GraphQL.Server,
+		&a.Graphql.Server,
 	))
 }
 

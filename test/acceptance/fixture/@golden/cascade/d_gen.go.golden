@@ -1,0 +1,12 @@
+// Generated file by plumber shape function. DON'T edit manually outside of designated areas.
+
+package cascade
+
+// <<plumber::Block(header)>>
+// <</plumber::Block>>
+
+// D describes C.
+const D = "C"
+
+// <<plumber::Block(footer)>>
+// <</plumber::Block>>

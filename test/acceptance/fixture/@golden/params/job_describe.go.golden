@@ -1,0 +1,6 @@
+package fixture
+
+// Describe returns the Job name (paired with Job).
+func (w *Job) Describe() string {
+	return w.Name
+}

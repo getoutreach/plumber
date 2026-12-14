@@ -1,0 +1,12 @@
+// Generated file by plumber shape function. DON'T edit manually outside of designated areas.
+
+package model
+
+// <<plumber::Block(header)>>
+// <</plumber::Block>>
+
+// SchemaArticleVersioned describes the table.
+const SchemaArticleVersioned = "ArticleVersioned:ID,Revision"
+
+// <<plumber::Block(footer)>>
+// <</plumber::Block>>

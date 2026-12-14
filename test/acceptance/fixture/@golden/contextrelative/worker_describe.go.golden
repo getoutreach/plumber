@@ -1,0 +1,6 @@
+package entity
+
+// Describe returns the worker name, owned by Owner.
+func (w *Worker) Describe() string {
+	return w.Name
+}

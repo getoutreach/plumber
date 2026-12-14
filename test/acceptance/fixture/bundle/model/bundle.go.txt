@@ -1,0 +1,13 @@
+package model
+
+// @jet.bundle
+// plumber:param "Table.Model"    type=`"./".Article`
+// plumber:param "Table.Revision" type=`"./".ArticleVersioned`
+// plumber:param "Entity.Model"   type=`"../entity".Article`
+// plumber:param "Entity.Filter"  type=`"../entity".Filter_Article`
+//
+// plumber:slot schema
+// plumber:ignore columns
+
+// Placeholder keeps the comment group above detached from any declaration.
+var Placeholder = 1

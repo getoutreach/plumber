@@ -1,0 +1,7 @@
+package fixture
+
+// plumber:context "./".Worker
+// @rowdescribe adapter_row=`"./".WorkerRow`
+
+// Placeholder keeps the comment group above detached from any declaration.
+var Placeholder = 1

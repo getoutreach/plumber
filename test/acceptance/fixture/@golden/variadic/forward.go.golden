@@ -1,0 +1,74 @@
+// Generated file by plumber shape function. DON'T edit manually outside of designated areas.
+
+package variadic
+
+import (
+	"time"
+	// <<plumber::Block(imports)>>
+	// <</plumber::Block>>
+)
+
+// <<plumber::Block(header)>>
+// <</plumber::Block>>
+
+// LoggerForward is shaped from "github.com/getoutreach/plumber/test/acceptance/testrun-acceptance/fixture/variadic".Logger.
+// <<plumber::Fragment(struct-LoggerForward)>>
+type LoggerForward struct {
+	next Logger
+}
+
+// NewLoggerForward creates a new instance of LoggerForward.
+func NewLoggerForward(
+	next Logger,
+) *LoggerForward {
+	return &LoggerForward{
+		next: next,
+	}
+}
+
+// <</plumber::Fragment>>
+func (l *LoggerForward) Log(
+	format string, args ...any,
+) {
+	l.next.Log(
+		format, args...,
+	)
+
+	return
+}
+func (l *LoggerForward) Plain(
+	values []string,
+) (
+	out1 string,
+) {
+	out1 = l.next.Plain(
+		values,
+	)
+
+	return
+}
+func (l *LoggerForward) Sum(
+	base int, xs ...int,
+) (
+	out1 int,
+) {
+	out1 = l.next.Sum(
+		base, xs...,
+	)
+
+	return
+}
+func (l *LoggerForward) Wait(
+	ds ...time.Duration,
+) (
+	out1 error,
+) {
+	out1 = l.next.Wait(
+		ds...,
+	)
+
+	return
+}
+
+// <<plumber::Block(footer)>>
+// <</plumber::Block>>

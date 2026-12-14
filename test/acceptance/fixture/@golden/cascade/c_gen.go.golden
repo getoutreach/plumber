@@ -1,0 +1,12 @@
+// Generated file by plumber shape function. DON'T edit manually outside of designated areas.
+
+package cascade
+
+// <<plumber::Block(header)>>
+// <</plumber::Block>>
+
+// C is generated once B exists.
+type C struct{}
+
+// <<plumber::Block(footer)>>
+// <</plumber::Block>>

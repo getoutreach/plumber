@@ -1,0 +1,6 @@
+package fixture
+
+// plumber:context "./".Worker
+// plumber:shape
+// plumber:template describe
+type Attached struct{}
