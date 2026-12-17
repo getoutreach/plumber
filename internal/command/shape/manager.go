@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/dave/dst"
 	"github.com/dave/dst/decorator"
 	"github.com/dave/dst/decorator/resolver/goast"
 	"github.com/getoutreach/plumber/internal/astx"
@@ -34,6 +35,7 @@ func buildContext(
 ) (*render.Context, error) {
 	rc := baserender.NewRenderContext(modules, pkg, output)
 	rc.PathResolver = ctx.StructurePathResolver.ResolvePackagePath
+	rc.Packages = pkgs
 
 	context := &render.Context{
 		ContextCloner: rc,
@@ -206,6 +208,10 @@ func (m *InplaceManager) Render(
 
 			var content string
 
+			// Every transformation declares its own file level data (build constraint,
+			// descriptions): it must not leak from the previous transformation.
+			scope["File"] = baserender.Scope{}
+
 			_, ok := runTransformations(ctx, m.cfg, pkgs, context, opener, scope, []Transformation{t}, func(c string) {
 				content = c
 			})
@@ -242,6 +248,8 @@ func (m *InplaceManager) Render(
 				)
 			}
 
+			applyBuildConstraint(ctx, t, m.Package, mergedFiles, scope)
+
 			// A single transformation may touch multiple files (struct in one file,
 			// method in another, missing entity creating a new file, ...). Emit one
 			// output per modified file so each is restored independently.
@@ -266,6 +274,39 @@ func (m *InplaceManager) Render(
 	}
 	//
 	return outputs, nil
+}
+
+// applyBuildConstraint declares the build constraint requested by the transformation
+// (file_build_constraint) on its output file. The inplace merge copies declarations
+// only, so the file header rendered into the helper file would otherwise be lost. Only
+// the output file is touched, never the other files the merge modified (they hold
+// hand-written code), and a build constraint already present in the file is never
+// changed.
+func applyBuildConstraint(
+	ctx *contract.ShapingContext, t Transformation, pkg *model.Package, merged []*dst.File, scope baserender.Scope,
+) {
+	file, _ := scope["File"].(baserender.Scope)
+	lines, _ := file["BuildConstraintLines"].([]string)
+	if len(lines) == 0 {
+		return
+	}
+	wanted := path.Base(t.Transformer.Output())
+	for _, f := range merged {
+		if path.Base(pkg.Package.Decorator.Filenames[f]) != wanted {
+			continue
+		}
+		if has, existing := astx.HasBuildConstraint(f.Decs.Start.All()); has {
+			if existing != strings.TrimPrefix(lines[0], "//go:build ") {
+				ctx.TransformerInfo(t.Transformer, fmt.Sprintf(
+					"keeping the build constraint %q of %q, requested %q", existing, wanted, lines[0]))
+			}
+			return
+		}
+		// The constraint must be followed by a blank line to not become a doc comment.
+		decs := append(append([]string{}, lines...), "\n")
+		f.Decs.Start.Prepend(decs...)
+		return
+	}
 }
 
 // runTransformations executes the provided transformations in order, handling the common logic of inflating custom scope variables,

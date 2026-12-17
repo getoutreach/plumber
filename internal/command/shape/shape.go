@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"os"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 
@@ -76,14 +77,24 @@ func Run(ctx *contract.ShapingContext, cfg *Config, targets []FileTarget) error 
 			return err
 		}
 
-		// Filter transformations by file targets when provided.
-		transformations, err = filterTransformations(transformations, targets)
-		if err != nil {
-			return err
-		}
+		// Keys are assigned before filtering so they do not depend on the file targets.
 		assignTransformationKeys(transformations)
 
-		expanded, expandErr := expandTransformations(ctx, cfg, pkgs, transformations, state.candidate)
+		// Filter transformations by file targets when provided.
+		var expanded []Transformation
+		var expandErr error
+		if len(targets) == 0 {
+			expanded, expandErr = expandTransformations(ctx, cfg, pkgs, transformations, state.candidate)
+		} else {
+			var selected []Transformation
+			selected, err = filterTransformations(transformations, targets)
+			if err != nil {
+				return err
+			}
+			// A targeted transformation may share its output file with transformations
+			// declared elsewhere (other files or lines); keep those so nothing is lost.
+			expanded, transformations, expandErr = expandWithSharedOutputs(ctx, cfg, pkgs, transformations, selected, state.candidate)
+		}
 		if expandErr != nil {
 			if !errors.Is(expandErr, errTransformationsSkipped) {
 				return expandErr
@@ -201,27 +212,26 @@ func runTargeted(ctx *contract.ShapingContext, cfg *Config, pkgs model.Packages)
 	ann := model.NewAnnotation(cfg.Target.Macro, cfg.Target.Args, model.WithNamedArgs(cfg.Target.NamedArgs))
 	typ.TypeNode.Annotations = append(typ.TypeNode.Annotations, ann)
 
-	// Expand macros (only targeted type has the injected macro)
+	// Expand macros in all packages: the injected macro on the targeted type and the
+	// macros of every other node that may write into the same output file.
 	skippedGroups, err := expand.Macros(ctx.StructurePathResolver, pkgs, cfg.Macros)
 	if err != nil {
 		return err
 	}
 	reportSkippedGroups(ctx, skippedGroups, 1)
 
-	// Build transformers for the single type
-	ts, err := buildTransformers(cfg, typ.TypeNode)
+	// Collect every transformation of the scanned packages, not only the targeted one.
+	// A generated output file is rewritten from the transformations targeting it, so
+	// running the targeted macro alone would drop the content of all the others.
+	all, _, err := collectTransformations(ctx, cfg, pkgs)
 	if err != nil {
-		return fmt.Errorf("failed to build transformers for %q: %w", cfg.Target.TypeFQN, err)
+		return fmt.Errorf("failed to collect transformations for %q: %w", cfg.Target.TypeFQN, err)
 	}
+	assignTransformationKeys(all)
 
-	// Build transformations
-	var transformations []Transformation
-	for _, t := range ts {
-		transformations = append(transformations, Transformation{
-			Node:        typ,
-			Transformer: t,
-			//Path:        buildPath(t.Mode(), t.GetPackage().Path, typ.GetPosition().Filename, t.Output()),
-		})
+	transformations, err := selectTargetedTransformations(ctx, cfg, pkgs, all, typ, ann)
+	if err != nil {
+		return err
 	}
 
 	// Render and restore using the same interleaved pipeline as Run (single pass).
@@ -235,6 +245,103 @@ func runTargeted(ctx *contract.ShapingContext, cfg *Config, pkgs model.Packages)
 	}
 
 	return executeHandlers(ctx, cfg)
+}
+
+// selectTargetedTransformations returns the expanded transformations produced by the
+// injected macro annotation on typ, plus every other transformation writing to the same
+// output file (see expandWithSharedOutputs).
+func selectTargetedTransformations(
+	ctx *contract.ShapingContext, cfg *Config, pkgs model.Packages,
+	all []Transformation, typ *model.Type, injected model.Annotation,
+) ([]Transformation, error) {
+	targetKey := nodeKey(typ)
+	targeted := lo.Filter(all, func(t Transformation, _ int) bool {
+		return nodeKey(t.Node) == targetKey && impliedByInjected(t.Transformer, injected)
+	})
+	if len(targeted) == 0 {
+		return nil, fmt.Errorf("macro %q produced no transformations for %q", cfg.Target.Macro, cfg.Target.TypeFQN)
+	}
+
+	expanded, _, err := expandWithSharedOutputs(ctx, cfg, pkgs, all, targeted, nil)
+	return expanded, err
+}
+
+// expandWithSharedOutputs expands the selected transformations and adds every other
+// transformation of all that writes to the same output file as a selected one, so that
+// regenerating or merging the file loses nothing the others contribute to it. Both the
+// file+line filter and the single-type mode select a subset of all transformations
+// before their outputs are known; this widens that subset.
+//
+// It returns the expanded transformations (in the order of all) and the considered
+// ones, i.e. the selected and the output-sharing ones before expansion. A failure to
+// expand a selected transformation is reported through announce and returned wrapped in
+// errTransformationsSkipped, like expandTransformations does. Other transformations
+// failing to expand are skipped silently as their output is unknown. announce nil
+// announces all selected transformations.
+func expandWithSharedOutputs(
+	ctx *contract.ShapingContext, cfg *Config, pkgs []*model.Package,
+	all, selected []Transformation, announce func(Transformation) bool,
+) (expanded, considered []Transformation, err error) {
+	if announce == nil {
+		announce = func(Transformation) bool { return true }
+	}
+	expandedSelected, selectedErr := expandTransformations(ctx, cfg, pkgs, selected, announce)
+	if selectedErr != nil && !errors.Is(selectedErr, errTransformationsSkipped) {
+		return nil, nil, selectedErr
+	}
+
+	selectedKeys := lo.SliceToMap(selected, func(t Transformation) (string, struct{}) { return t.Key, struct{}{} })
+	outputs := make(map[string]struct{}, len(expandedSelected))
+	for _, t := range expandedSelected {
+		outputs[t.Transformer.Output()] = struct{}{}
+	}
+
+	others := lo.Filter(all, func(t Transformation, _ int) bool {
+		_, isSelected := selectedKeys[t.Key]
+		return !isSelected
+	})
+	expandedOthers, othersErr := expandTransformations(ctx, cfg, pkgs, others, func(Transformation) bool { return false })
+	if othersErr != nil && !errors.Is(othersErr, errTransformationsSkipped) {
+		return nil, nil, othersErr
+	}
+	shared := map[string]struct{}{}
+	for _, t := range expandedOthers {
+		if _, ok := outputs[t.Transformer.Output()]; ok {
+			shared[t.Key] = struct{}{}
+			if announce(t) {
+				ctx.TransformerAdded(t.Transformer, t.Node)
+			}
+		}
+	}
+
+	expandedByKey := lo.SliceToMap(append(expandedSelected, expandedOthers...),
+		func(t Transformation) (string, Transformation) { return t.Key, t })
+	for _, t := range all {
+		_, isSelected := selectedKeys[t.Key]
+		_, isShared := shared[t.Key]
+		if !isSelected && !isShared {
+			continue
+		}
+		considered = append(considered, t)
+		if e, ok := expandedByKey[t.Key]; ok {
+			expanded = append(expanded, e)
+		}
+	}
+	return expanded, considered, selectedErr
+}
+
+// impliedByInjected reports whether the transformer was created by the synthetic macro
+// annotation injected for the target (it has no source position, unlike annotations
+// written in code).
+func impliedByInjected(t Transformer, injected model.Annotation) bool {
+	matches := func(a model.Annotation) bool {
+		return a.ImpliedBy != nil && a.ImpliedBy.Position == nil && a.ImpliedBy.Name == injected.Name &&
+			slices.Equal(a.ImpliedBy.Args, injected.Args)
+	}
+	if matches(t.GetOptions()) {
+		return true
+	}
+	return lo.ContainsBy(t.GetAnnotations(), matches)
 }
 
 // resolveTargetType resolves the target type from the given FQN string.

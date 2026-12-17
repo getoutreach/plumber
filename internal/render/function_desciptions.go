@@ -86,6 +86,7 @@ func FunctionsDescription() (desc contract.FunctionDescriptions, build func(
 				Name: "file_build_constraint",
 				Description: `
                     Sets the build constraint for the current file. So second code gen pass that is responsible for file header can pick it up and render it as a go build constraint.
+                    Several calls combine their expressions with a logical AND. In inplace mode the constraint is declared on the output file of the transformation unless the file already has a build constraint, which is never changed.
                     Example:
                     ` + "```golang" + `
 
@@ -243,6 +244,29 @@ func FunctionsDescription() (desc contract.FunctionDescriptions, build func(
 			},
 			Func: func(c *EvaluationContext) any {
 				return module(c.Context)
+			},
+		},
+		{
+			Description: contract.FunctionDescription{
+				Name: "fqn_exists",
+				Description: `
+                Reports whether a type with the given FQN is declared in the inspected packages. Returns true or false.
+                The FQN is parsed like in annotations: relative package paths (` + "`./`, `../`" + `) are resolved against the package being rendered
+                and structure paths (` + "`structure:domain.entity`" + `) against the configured structures.
+
+                It accepts an optional second argument, a mask, that is applied to the type name before the lookup (see ` + "`fqn_mask`" + `).
+                It allows checking whether a type derived from the given one exists, e.g. with mask ` + "`%s_Filter`" + ` the FQN
+                ` + "`github.com/getoutreach/api.User`" + ` is looked up as ` + "`github.com/getoutreach/api.User_Filter`" + `. An empty mask is ignored.
+
+                Only declared types match, so pointers, slices and instantiated generics never do. More than one mask or an empty FQN is an error.
+                `,
+				Usage: `{{ if fqn_exists .Type.Spec.FQN "%s_Filter" }}// User_Filter already exists{{ end }}`,
+			},
+			Func: func(c *EvaluationContext) any {
+				if c == nil {
+					return fqnExists(nil)
+				}
+				return fqnExists(c.Context)
 			},
 		},
 	}

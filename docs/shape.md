@@ -40,6 +40,10 @@ plumber shape --config plumber.yaml ./pkg/a.go:15 ./pkg/b.go
 | The type declaration itself or a non-annotation line within the doc comment | All transformations for that node are executed |
 | A line outside any annotated node | Error |
 
+A generated output file is rewritten from every transformation targeting it. So besides the
+selected transformations, `shape` also runs all other transformations (from any file or line)
+that write to the same output file; transformations writing to other files are not run.
+
 When no positional arguments are provided, all transformations from the scanned packages
 are executed (original behaviour).
 
@@ -70,6 +74,11 @@ When `--type` and `--macro` are both provided, the command operates in **exclusi
 it bypasses the annotation scan and only processes the specified type with the named macro.
 The `workingDirs` config property (or the default `./...`) determines which packages are
 loaded so that the type can be resolved.
+
+A generated output file is rewritten from every transformation targeting it. To keep
+nothing from being lost, the command also runs all other transformations (from annotations
+anywhere in the loaded packages) that write to the same output file as the targeted macro.
+Transformations writing to other files are not run.
 
 The type can be specified as:
 - A **fully-qualified name**: `"github.com/example/pkg".MyService`

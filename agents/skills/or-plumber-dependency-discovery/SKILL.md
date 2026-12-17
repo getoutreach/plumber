@@ -205,7 +205,7 @@ Constructor arguments are resolved against this map:
 |---|---|---|
 | Exactly one provider matches | `a.Container.Field.Instance()` | None — auto-wired |
 | Multiple providers match | `discovery.OneOf(a.X.Instance(), a.Y.Instance())` | Manually select the correct provider |
-| No provider matches | `discovery.Undefined[T]()` | Manually provide via `Const`, config, or a new provider |
+| No provider matches | `discovery.Undefined[T]()` | Manually provide via `Const`, config, or a new provider. Once a provider of `T` exists, the next discovery run replaces the sentinel automatically |
 
 Cross-container references use `a.OtherContainer.Field.Instance()`. Same-container
 references use `c.Field.Instance()`.
@@ -249,7 +249,7 @@ These compile but panic at runtime, making issues visible during `ContainerResol
 
 - **Run discovery after adding new constructors.** It will pick them up and generate wiring.
 - **Do not hand-edit generated resolver blocks.** Re-run discovery instead.
-- **Resolve `OneOf` and `Undefined` sentinels manually** after generation — they are placeholders that panic at runtime.
+- **Resolve `OneOf` sentinels manually** after generation — they are placeholders that panic at runtime. `Undefined` sentinels are replaced by discovery itself once a provider of the type exists; resolve them manually only when none will.
 - **Update matchers in `plumber.yaml`** to control which constructors are discovered.
 - **Imports are managed automatically** — discovery adds all necessary imports for generated code.
 - **Application file is auto-synced** — discovery adds missing sub-container fields, `new()` inits, and `DefineContainers` args automatically.

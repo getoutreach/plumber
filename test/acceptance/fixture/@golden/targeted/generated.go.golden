@@ -1,8 +1,17 @@
 // Generated file by plumber shape function. DON'T edit manually outside of designated areas.
+
 package targeted
 
 // <<plumber::Block(header)>>
 // <</plumber::Block>>
+
+// SiblingDerived is derived from "github.com/getoutreach/plumber/test/acceptance/testrun-acceptance/fixture/targeted".Sibling.
+type SiblingDerived struct {
+	Label string
+	// <<plumber::Block(extra-SiblingDerived)>>
+	// <</plumber::Block>>
+
+}
 
 // WorkerDerived is derived from "github.com/getoutreach/plumber/test/acceptance/testrun-acceptance/fixture/targeted".Worker.
 type WorkerDerived struct {

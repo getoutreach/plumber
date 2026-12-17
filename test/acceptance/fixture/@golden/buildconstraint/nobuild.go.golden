@@ -1,0 +1,4 @@
+package buildconstraint
+
+// EGen is generated.
+type EGen struct{}

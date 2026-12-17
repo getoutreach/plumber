@@ -301,18 +301,27 @@ func filePackageDescription(scope Scope) func(s string) string {
 	}
 }
 
-func fileBuildConstraint(scope Scope) func(s string) string {
-	return func(s string) string {
-		if f, ok := scope["File"].(Scope); ok {
-			if a, ok := f["BuildConstraint"].([]string); ok {
-				if !lo.Contains(a, s) {
-					f["BuildConstraint"] = append(a, s)
-				}
-			} else {
-				f["BuildConstraint"] = []string{s}
-			}
+// fileBuildConstraint records a build constraint expression for the current file. All
+// recorded expressions are combined with a logical AND; the resulting header lines are
+// stored in File.BuildConstraintLines for the file template and the inplace merge.
+func fileBuildConstraint(scope Scope) func(s string) (string, error) {
+	return func(s string) (string, error) {
+		f, ok := scope["File"].(Scope)
+		if !ok {
+			return "", nil
 		}
-		return ""
+		constraints, _ := f["BuildConstraint"].([]string)
+		if lo.Contains(constraints, s) {
+			return "", nil
+		}
+		constraints = append(constraints[:len(constraints):len(constraints)], s)
+		lines, err := astx.BuildConstraintLines(constraints)
+		if err != nil {
+			return "", err
+		}
+		f["BuildConstraint"] = constraints
+		f["BuildConstraintLines"] = lines
+		return "", nil
 	}
 }
 

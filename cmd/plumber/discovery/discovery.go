@@ -468,11 +468,6 @@ func augmentContainer(discovered *discoveredProviders) error {
 
 	fmt.Printf("\n  Container: %s\n", cfg.Name)
 
-	if len(discovered.providers) == 0 {
-		fmt.Printf("    No providers to augment\n")
-		return nil
-	}
-
 	// Augment the container struct with missing provider fields
 	if err := augmentContainerWithProviders(info.containerPath, cfg.Name, discovered.providers, discovered.providerMap); err != nil {
 		fmt.Printf("    ⚠ Warning: Failed to augment container: %v\n", err)
@@ -612,6 +607,12 @@ func augmentContainerWithProviders(
 	}
 	if len(result.Skipped) > 0 {
 		fmt.Printf("      Skipped existing fields: %s\n", strings.Join(result.Skipped, ", "))
+	}
+	if len(result.Resolved) > 0 {
+		fmt.Printf("      Resolved undefined dependencies:\n")
+		for _, r := range result.Resolved {
+			fmt.Printf("        - %s\n", r)
+		}
 	}
 
 	return nil

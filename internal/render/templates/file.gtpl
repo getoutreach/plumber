@@ -20,9 +20,9 @@
 {{end}}
 
 {{define "plumber/file/build_constraint" -}}
-{{ if $.Scope.File.BuildConstraint -}}
-//go:build {{ $.Scope.File.BuildConstraint | join " " }}
-// +build {{ $.Scope.File.BuildConstraint | join " " }}
+{{ if $.Scope.File.BuildConstraintLines -}}
+{{ range $.Scope.File.BuildConstraintLines }}{{ . }}
+{{end}}
 {{end}}
 {{end}}
 

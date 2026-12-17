@@ -1,0 +1,25 @@
+// Generated file by plumber shape function. DON'T edit manually outside of designated areas.
+
+package sharedoutput
+
+// <<plumber::Block(header)>>
+// <</plumber::Block>>
+
+// AlphaDerived is derived from "github.com/getoutreach/plumber/test/acceptance/testrun-acceptance/fixture/sharedoutput".Alpha.
+type AlphaDerived struct {
+	Name string
+	// <<plumber::Block(extra-AlphaDerived)>>
+	// <</plumber::Block>>
+
+}
+
+// BetaDerived is derived from "github.com/getoutreach/plumber/test/acceptance/testrun-acceptance/fixture/sharedoutput".Beta.
+type BetaDerived struct {
+	Count int
+	// <<plumber::Block(extra-BetaDerived)>>
+	// <</plumber::Block>>
+
+}
+
+// <<plumber::Block(footer)>>
+// <</plumber::Block>>

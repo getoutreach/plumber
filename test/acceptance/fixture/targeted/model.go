@@ -11,3 +11,12 @@ type Worker struct {
 	Name        string
 	Concurrency int
 }
+
+// Sibling is annotated directly and writes into the same generated file the targeted
+// macro writes to, so regenerating that file must keep its output.
+//
+// plumber:derive SiblingDerived
+// plumber:output generated.go
+type Sibling struct {
+	Label string
+}

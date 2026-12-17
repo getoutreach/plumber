@@ -1,0 +1,16 @@
+// Generated file by plumber shape function. DON'T edit manually outside of designated areas.
+
+package fqnexists
+
+// <<plumber::Block(header)>>
+// <</plumber::Block>>
+
+const (
+	ModelExists  = true
+	FilterExists = true
+	SortExists   = false
+	LocalExists  = false
+)
+
+// <<plumber::Block(footer)>>
+// <</plumber::Block>>

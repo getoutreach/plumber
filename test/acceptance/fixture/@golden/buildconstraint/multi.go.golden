@@ -1,0 +1,18 @@
+//go:build linux && !race
+// +build linux,!race
+
+// Generated file by plumber shape function. DON'T edit manually outside of designated areas.
+
+package buildconstraint
+
+// <<plumber::Block(header)>>
+// <</plumber::Block>>
+
+// GGen is generated.
+type GGen struct{}
+
+// HGen is generated.
+type HGen struct{}
+
+// <<plumber::Block(footer)>>
+// <</plumber::Block>>
