@@ -81,10 +81,14 @@ func Merge(pkg *model.Package, file *dst.File, output string, opts ...MergeOptio
 	var opt MergeOption
 	for _, o := range opts {
 		opt.PreferOutput = opt.PreferOutput || o.PreferOutput
+		if o.BuildConstraint != "" {
+			opt.BuildConstraint = o.BuildConstraint
+		}
 	}
 	fopts := funcMergeOptions{
-		preferOutput:   opt.PreferOutput,
-		generatedTypes: declaredTypeNames(file),
+		preferOutput:    opt.PreferOutput,
+		buildConstraint: opt.BuildConstraint,
+		generatedTypes:  declaredTypeNames(file),
 	}
 
 	// fileSet records every file we touched while preserving the order in which they
@@ -143,7 +147,7 @@ func Merge(pkg *model.Package, file *dst.File, output string, opts ...MergeOptio
 			}
 		case *dst.FuncDecl:
 			// Check generate:once: if the function already exists, skip merging.
-			if hasGenerateOnce(d.Decs.Start) && findExistingFunc(pkg, d) != nil {
+			if hasGenerateOnce(d.Decs.Start) && existingFuncFor(pkg, d, fopts) != nil {
 				continue
 			}
 
@@ -226,6 +230,12 @@ type MergeOption struct {
 	// declaring their receiver type. It should be set when the output was
 	// configured explicitly (plumber:output).
 	PreferOutput bool
+	// BuildConstraint is the //go:build expression (without the directive prefix)
+	// requested for the output file, e.g. "goverter". A function that exists only in
+	// a file whose own constraint cannot hold together with it (e.g. "!goverter") is
+	// a mutually exclusive variant, not the function being merged: the generated
+	// function is added to the output file instead of merged into that variant.
+	BuildConstraint string
 }
 
 // declaredTypeNames returns the names of all types declared in file.

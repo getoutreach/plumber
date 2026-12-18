@@ -236,7 +236,10 @@ func (m *InplaceManager) Render(
 				}
 			}
 			mergedFiles, err := Merge(m.Package, f, t.Transformer.Output(),
-				MergeOption{PreferOutput: t.Transformer.OutputExplicit()})
+				MergeOption{
+					PreferOutput:    t.Transformer.OutputExplicit(),
+					BuildConstraint: requestedBuildConstraint(scope),
+				})
 			if err != nil {
 				return fmt.Errorf("failed to merge generated content for transformation %q: %w", t.Transformer.GetName(), err)
 			}
@@ -274,6 +277,17 @@ func (m *InplaceManager) Render(
 	}
 	//
 	return outputs, nil
+}
+
+// requestedBuildConstraint returns the //go:build expression requested through
+// file_build_constraint by the last rendered transformation, "" when none.
+func requestedBuildConstraint(scope baserender.Scope) string {
+	file, _ := scope["File"].(baserender.Scope)
+	lines, _ := file["BuildConstraintLines"].([]string)
+	if len(lines) == 0 {
+		return ""
+	}
+	return strings.TrimSpace(strings.TrimPrefix(lines[0], "//go:build"))
 }
 
 // applyBuildConstraint declares the build constraint requested by the transformation
