@@ -17,6 +17,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/dave/dst"
 	"github.com/dave/dst/decorator"
@@ -985,7 +986,7 @@ func restoreOutput(ctx *contract.ShapingContext, output *ManagerOutput, content 
 	defer ctx.RestoredOutput(output.Output.Filename, outError)
 
 	var buf bytes.Buffer
-	r := decorator.NewRestorerWithImports(pkg.PkgPath, gopackages.WithHints("./", map[string]string{"time": "time"}))
+	r := decorator.NewRestorerWithImports(pkg.PkgPath, newImportNameResolver(ctx, pkg))
 
 	if err := r.Fprint(&buf, content); err != nil {
 		return fmt.Errorf("failed to restore AST for file %q: %w", output.Output.Filename, err)
@@ -1314,4 +1315,42 @@ func buildTransformers(cfg *Config, node model.Node) (transformers []Transformer
 	}
 
 	return transformers, nil
+}
+
+// importNameResolver resolves the package name of an import path while restoring a file.
+// The gopackages resolver runs go list for every import path it does not know, and a
+// run restores many files (one per in-place transformation), each with a new restorer.
+// This resolver answers from, in order: the names the inspected package already holds for
+// its imports and the run wide cache, and only then asks gopackages, caching the answer.
+type importNameResolver struct {
+	cache    *sync.Map
+	fallback *gopackages.RestorerResolver
+}
+
+func newImportNameResolver(ctx *contract.ShapingContext, pkg *decorator.Package) *importNameResolver {
+	r := &importNameResolver{
+		cache:    &ctx.ImportNames,
+		fallback: gopackages.WithHints("./", map[string]string{"time": "time"}),
+	}
+	if pkg != nil && pkg.Package != nil {
+		for importPath, imported := range pkg.Imports {
+			if imported != nil && imported.Name != "" {
+				r.cache.LoadOrStore(importPath, imported.Name)
+			}
+		}
+	}
+	return r
+}
+
+// ResolvePackage implements resolver.RestorerResolver.
+func (r *importNameResolver) ResolvePackage(importPath string) (string, error) {
+	if name, ok := r.cache.Load(importPath); ok {
+		return name.(string), nil
+	}
+	name, err := r.fallback.ResolvePackage(importPath)
+	if err != nil {
+		return "", err
+	}
+	r.cache.Store(importPath, name)
+	return name, nil
 }
