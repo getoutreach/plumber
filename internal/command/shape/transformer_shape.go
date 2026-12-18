@@ -35,6 +35,9 @@ func NewShaper(n contract.Node, a model.Annotation) *Shaper {
 func (t *Shaper) Render(
 	context *render.Context, tp *model.Type, scope baserender.Scope, output string, opener gen.MemoryFileOpener,
 ) (string, error) {
+	if tp == nil {
+		return "", fmt.Errorf("shape transformer requires a context type, use plumber:render for a package context")
+	}
 	if tp.Interface == nil && tp.Struct == nil {
 		return "", fmt.Errorf("shape transformer can only be applied to interface or struct types, got %s", tp.Spec.Kind)
 	}

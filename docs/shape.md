@@ -108,6 +108,7 @@ point (or end of type) is attached to this transformation.
 |---|---|
 | `plumber:derive` | Derive a new struct containing a filtered subset of the annotated struct's fields. Only works on `struct` types. |
 | `plumber:shape` | Shape a type using a Go template. Works on both `struct` and `interface` types. |
+| `plumber:render` | Render a user template that defines `plumber/command/render`. No built-in template, any type kind, and the type is optional: see [Rendering without a type](#rendering-without-a-type-plumberrender). |
 
 ### Modifier annotations
 
@@ -125,7 +126,7 @@ These refine the behaviour of the active transformation.
 | `plumber:field_wrapper` | `<wrapper-name>` | Apply a type wrapper (defined in config) to each included field's type. |
 | `plumber:receiver` | `<ReceiverType>` | Override the receiver type for generated methods. |
 | `plumber:comment` | `<text>` | Append a comment to the generated declaration. |
-| `plumber:context` | `<pkg/Type> [matcher=<name>] [relative_to=<context\|structure:name\|FQN>]` | Used in **free-floating comment groups** to point the transformations following it at a specific model type (fully qualified). A group may contain several contexts; see [Multiple contexts](#multiple-contexts). Rejected on declarations. |
+| `plumber:context` | `<pkg/Type> \| <pkg> [matcher=<name> [collect=true]] [relative_to=<context\|structure:name\|FQN>]` | Used in **free-floating comment groups** to point the transformations following it at a specific model type (fully qualified). A group may contain several contexts; see [Multiple contexts](#multiple-contexts). Rejected on declarations. |
 | `plumber:scope` | `"<Name>" type="<FQN>" [optional=true] \| value="<VALUE>"` | Inject a resolved type into the template scope under `.Scope.Custom.<Name>`. With `optional=true` an empty or unresolvable type yields nil instead of an error. Can be specified multiple times. |
 | `plumber:depends_on` | `<FQN>` | Skip the entire transformation when the referenced type cannot be resolved in the inspected packages; it is retried in the next pass once generated (see [Cascading passes](#cascading-passes)). Can be specified multiple times — every dependency must resolve. |
 | `plumber:notify` | `<handler> [key=value ...]` | Trigger a named handler at the end of the shape run. Named arguments are aggregated across all notifications targeting the same handler and passed to the handler's command template. |
@@ -158,6 +159,69 @@ A context can come from a macro and its value may be a template: `[[ ]]` in macr
 which is expanded with `.Params`, `.Source`, `.Package` and `.Type` (the comment group)
 before the target is resolved. One macro can therefore produce several context segments,
 see [Macro params](#macro-params) and [Slots](#slots).
+
+### Rendering without a type (`plumber:render`)
+
+`plumber:shape` and `plumber:derive` need a struct or interface to work on. `plumber:render`
+has no built-in template and no such restriction: it renders the `plumber/command/render`
+template defined by its `plumber:template` templates, for any type kind or for no type at all.
+
+A `plumber:context` that is a bare package path, with neither a type nor `matcher=`, targets
+the package itself:
+
+```go
+// plumber:context ./payload
+// plumber:render
+// plumber:template payload.registry
+// plumber:output registry.go
+```
+
+```
+{{define "plumber/command/render"}}
+func PayloadNames() []string {
+	return []string{ {{- range $.Scope.Context.Package.Types }}"{{ .Name }}",{{ end -}} }
+}
+{{end}}
+```
+
+In such a transformation `$.Type` is `nil`; use `$.Scope.Context.Package` (the target
+package, a `*model.Package`), `$.Scope.Params` and `$.Scope.Custom`. `plumber:shape` and
+`plumber:derive` fail on a package context. `relative_to=context` resolves to the directory of
+the context package, so a relative `plumber:output` lands next to the package's types. With a type context (`plumber:context "./".Worker`) or on a declaration,
+`$.Type` is set and `$.Scope.Context.Package` is `nil`. The template runs once per context:
+one transformation per package context, not per type.
+
+#### Collecting matched types (`collect=true`)
+
+A matcher context normally produces one transformation per matched type. With `collect=true`
+(requires `matcher=`) it produces **one** transformation over all of them, for output that
+aggregates the types: registries, dispatch tables, a union converter.
+
+```go
+// plumber:context ./payload matcher=blueprint.database.matcher.jet.model.jsonb collect=true
+// plumber:render
+// plumber:template payload.registry
+// plumber:output registry.go
+```
+
+```
+{{define "plumber/command/render"}}
+var Payloads = []any{ {{ range $.Scope.Context.Types }}{{ .Name }}{}, {{ end }} }
+{{end}}
+```
+
+- Only `plumber:render` is allowed: the built-in `shape` and `derive` templates work on a
+  single type, so they fail in a collective context.
+- `$.Type` is `nil`. `$.Scope.Context.Package` is the package and `$.Scope.Context.Types` the
+  matched `[]*model.Type`, sorted by FQN so the output is deterministic. A matcher that selects
+  nothing renders with an empty list, guard it with `{{ if }}`.
+- `relative_to=context` resolves to the directory of the package.
+- The matched set is part of the transformation's identity in [Cascading passes](#cascading-passes):
+  it renders again when a later pass finds other matching types (for example generated by another
+  transformation of the run). Because that cannot be known beforehand, a run with a collective
+  transformation re-inspects once more after every pass that executed something new, until the
+  matched set is stable (bounded by `maxPasses`). A template that generates types matching its
+  own matcher never settles and stops at `maxPasses`.
 
 #### Output location (`relative_to`)
 

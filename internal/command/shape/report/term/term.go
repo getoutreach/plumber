@@ -62,7 +62,7 @@ func (r *TerminalReporter) Notify(event contract.ReporterEvent) {
 		}
 		var syntaxErr *contract.SyntaxError
 		if errors.As(event.Error, &syntaxErr) {
-			println("Transformer error in", event.Transformer.GetName(), ":")
+			println("Transformer error in syntax for", event.Transformer.GetName(), ":")
 			fmt.Println(syntaxErr.String())
 		} else {
 			println("Transformer error in", event.Transformer.GetName(), ":", event.Error.Error())

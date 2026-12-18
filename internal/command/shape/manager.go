@@ -343,7 +343,10 @@ func runTransformations(
 				return fmt.Errorf("error building transformation context for transformer %q: %w", t.Transformer.GetName(), err)
 			}
 
-			content, err := t.Transformer.Render(ctxPtr, t.Node.(*model.Type), scope, t.Transformer.Output(), opener)
+			// The node is not a type for transformations of a package-only plumber:context.
+			tp, _ := t.Node.(*model.Type)
+			scope["Context"] = contextScope(t.Transformer)
+			content, err := t.Transformer.Render(ctxPtr, tp, scope, t.Transformer.Output(), opener)
 			if err != nil {
 				ctx.TransformerError(t.Transformer, t.Node, err)
 			}
@@ -361,6 +364,17 @@ func runTransformations(
 		output = t.Transformer.Output()
 	}
 	return output, ok
+}
+
+// contextScope returns the .Scope.Context value of a transformation: the package targeted
+// by a package-only or collective plumber:context (nil otherwise) and, for a collective
+// one, the matched types.
+func contextScope(transformer Transformer) baserender.Scope {
+	scope := baserender.Scope{"Package": transformer.GetContextPackage()}
+	if transformer.IsCollective() {
+		scope["Types"] = transformer.GetContextTypes()
+	}
+	return scope
 }
 
 // unmetDependency evaluates every plumber:depends_on annotation on the transformer and

@@ -64,6 +64,16 @@ type Transformer interface {
 	// FQNs in plumber:scope / plumber:depends_on are resolved against it so they
 	// stay relative to the annotation rather than to the output package.
 	GetSourcePackagePath() string
+	// SetContextPackage sets the package targeted by a package-only plumber:context
+	// (no type); GetContextPackage returns it, nil when the transformation has none.
+	SetContextPackage(pkg *model.Package)
+	GetContextPackage() *model.Package
+	// SetContextTypes marks the transformation collective (plumber:context ... collect=true)
+	// and sets the types selected by the matcher; GetContextTypes returns them and
+	// IsCollective tells whether the transformation is collective, even without types.
+	SetContextTypes(types []*model.Type)
+	GetContextTypes() []*model.Type
+	IsCollective() bool
 	// Output() string
 	// GetName() string
 	// Mode() string
@@ -148,6 +158,14 @@ type BasicTransformer struct {
 	// set together with OutputBase.
 	SourcePackagePath string
 
+	// ContextPackage is the package targeted by a package-only plumber:context.
+	ContextPackage *model.Package
+
+	// ContextTypes are the types selected by the matcher of a collective plumber:context.
+	ContextTypes []*model.Type
+	// Collective is set for transformations of a collective plumber:context.
+	Collective bool
+
 	// outputDefaulted is set when Validate had to add the default plumber:output
 	// because none was provided (annotation, macro or config).
 	outputDefaulted bool
@@ -164,6 +182,35 @@ func (t *BasicTransformer) SetOutputBase(dir, sourcePackagePath string) {
 // when an output base override is active, otherwise "".
 func (t *BasicTransformer) GetSourcePackagePath() string {
 	return t.SourcePackagePath
+}
+
+// SetContextPackage sets the package targeted by a package-only plumber:context.
+func (t *BasicTransformer) SetContextPackage(pkg *model.Package) {
+	t.ContextPackage = pkg
+}
+
+// GetContextPackage returns the package targeted by a package-only plumber:context, or nil.
+func (t *BasicTransformer) GetContextPackage() *model.Package {
+	return t.ContextPackage
+}
+
+// SetContextTypes marks the transformer collective and sets the matched types.
+func (t *BasicTransformer) SetContextTypes(types []*model.Type) {
+	t.ContextTypes = types
+	t.Collective = true
+}
+
+// GetContextTypes returns the types matched by a collective plumber:context (never nil).
+func (t *BasicTransformer) GetContextTypes() []*model.Type {
+	if t.ContextTypes == nil {
+		return []*model.Type{}
+	}
+	return t.ContextTypes
+}
+
+// IsCollective reports whether the transformer belongs to a collective plumber:context.
+func (t *BasicTransformer) IsCollective() bool {
+	return t.Collective
 }
 
 // SetParams sets the plumber:param values of the transformer.

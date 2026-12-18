@@ -5,8 +5,6 @@
 package shape
 
 import (
-	"fmt"
-
 	"github.com/getoutreach/plumber/internal/command/shape/contract"
 	"github.com/getoutreach/plumber/internal/command/shape/render"
 	"github.com/getoutreach/plumber/internal/genius/gen"
@@ -14,7 +12,10 @@ import (
 	"github.com/getoutreach/plumber/query/model"
 )
 
-// RenderTransformer is a concrete implementation of the Transformer interface for rendering types based on existing struct types.
+// RenderTransformer is a concrete implementation of the Transformer interface that renders
+// the "plumber/command/render" template of its plumber:template templates. It has no built-in
+// template and no restriction on the type kind; the type is optional (a package context or
+// no type at all is valid).
 type RenderTransformer struct {
 	BasicTransformer
 }
@@ -24,18 +25,16 @@ func NewRenderTransformer(n contract.Node, a model.Annotation) *RenderTransforme
 	return &RenderTransformer{
 		BasicTransformer: BasicTransformer{
 			Position:       n.GetPosition(),
-			Name:           "derive",
+			Name:           "render",
 			AllowedOptions: defaultOptions,
 			Options:        a,
 		},
 	}
 }
 
+// Render renders the transformation. tp is nil when the transformation has no context type.
 func (t *RenderTransformer) Render(
 	context *render.Context, tp *model.Type, scope baserender.Scope, output string, opener gen.MemoryFileOpener,
 ) (string, error) {
-	if tp.Struct == nil {
-		return "", fmt.Errorf("render transformer can only be applied to struct types, got %s", tp.Spec.Kind)
-	}
-	return render.Derive(context, tp, scope, output, opener)
+	return render.Render(context, tp, scope, output, opener)
 }

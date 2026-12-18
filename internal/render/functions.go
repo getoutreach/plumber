@@ -221,6 +221,30 @@ func modulePath(context Context) func(modulePath string) (string, error) {
 	}
 }
 
+// fqnOf returns a template function crafting the FQN of a type from a package path and a
+// type name given separately. The package path is resolved like in module (absolute,
+// relative to the package being rendered, or structure:<name>); the module is not
+// registered for import.
+func fqnOf(context Context) func(modulePath, typeName string) (string, error) {
+	return func(modulePath, typeName string) (string, error) {
+		if modulePath == "" {
+			return "", fmt.Errorf("fqn: module path is required")
+		}
+		if typeName == "" {
+			return "", fmt.Errorf("fqn: type name is required")
+		}
+		p, err := resolveModulePath(context, modulePath)
+		if err != nil {
+			return "", fmt.Errorf("fqn: %w", err)
+		}
+		fqn, err := astx.CraftFQN(p, typeName)
+		if err != nil {
+			return "", fmt.Errorf("fqn: failed to craft FQN for type %q in module %q: %w", typeName, p, err)
+		}
+		return fqn.String(), nil
+	}
+}
+
 func module(context Context) func(modulePath ...string) (ModuleRef, error) {
 	modules := context.GetModules()
 	return func(modulePath ...string) (ModuleRef, error) {

@@ -39,6 +39,15 @@ func assignTransformationKeys(transformations []Transformation) {
 func transformationBaseKey(t Transformation) string {
 	var b strings.Builder
 	b.WriteString(nodeKey(t.Node))
+	if t.Transformer.IsCollective() {
+		// The matched set is part of the identity: when a later pass finds other types
+		// the transformation is a new one and renders again.
+		b.WriteString("|types:")
+		for _, ct := range t.Transformer.GetContextTypes() {
+			b.WriteString(ct.Spec.FQN)
+			b.WriteString(",")
+		}
+	}
 	b.WriteString("|")
 	b.WriteString(t.Transformer.GetName())
 	b.WriteString("|")
@@ -179,7 +188,16 @@ func (c *cascade) record(considered []Transformation, res executionResult, defer
 	}
 	c.deferred = deferred
 
-	waiting := len(c.pending) > 0 || deferred > 0
+	// A collective transformation depends on the set of matching types, which the
+	// executed transformations may have changed: re-inspect once more while the
+	// passes keep making progress. The run settles when the matched set is stable,
+	// i.e. no collective transformation gets a new key.
+	collective := false
+	for _, t := range considered {
+		collective = collective || t.Transformer.IsCollective()
+	}
+
+	waiting := len(c.pending) > 0 || deferred > 0 || collective
 	return waiting && progress && c.pass < c.maxPasses
 }
 

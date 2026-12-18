@@ -34,6 +34,9 @@ func NewDeriveTransformer(n contract.Node, a model.Annotation) *DeriveTransforme
 func (t *DeriveTransformer) Render(
 	context *render.Context, tp *model.Type, scope baserender.Scope, output string, opener gen.MemoryFileOpener,
 ) (string, error) {
+	if tp == nil {
+		return "", fmt.Errorf("derive transformer requires a context type, use plumber:render for a package context")
+	}
 	if tp.Struct == nil {
 		return "", fmt.Errorf("derive transformer can only be applied to struct types, got %s", tp.Spec.Kind)
 	}

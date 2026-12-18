@@ -1,0 +1,14 @@
+// Generated file by plumber shape function. DON'T edit manually outside of designated areas.
+
+package collect
+
+// <<plumber::Block(header)>>
+// <</plumber::Block>>
+
+// Names lists the types of collect.
+func Names() []string {
+	return []string{"Job", "Worker"}
+}
+
+// <<plumber::Block(footer)>>
+// <</plumber::Block>>

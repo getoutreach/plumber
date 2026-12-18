@@ -33,10 +33,15 @@ plumber.shape:
     - name: "plumber:context"
       doc:
         description: >-
-          Specifies the context for the transformation. Supports two modes:
+          Specifies the context for the transformation. Supports four modes:
           single type (plumber:context "pkg/path".TypeName) targeting a single
-          type by FQN, and package matcher (plumber:context pkg/path matcher=<name>)
-          targeting all types in the package that match the named matcher's rules.
+          type by FQN, package matcher (plumber:context pkg/path matcher=<name>)
+          targeting all types in the package that match the named matcher's rules,
+          package only (plumber:context pkg/path, no type, no matcher)
+          targeting the package itself without a type, and collective
+          (plumber:context pkg/path matcher=<name> collect=true) running one
+          transformation over all matched types; only plumber:render accepts
+          the last two.
           Only allowed in free-floating comment groups (also when produced by a
           macro). A comment group may contain several plumber:context annotations;
           each one applies to the transformations following it up to the next
@@ -50,7 +55,8 @@ plumber.shape:
             type: string
             description: >-
               Fully-qualified type name (e.g. "pkg/path".TypeName) in single-type
-              mode, or package import path in package-matcher mode.
+              mode, or package import path in package-matcher and package-only
+              mode.
         named:
           type: object
           properties:
@@ -59,6 +65,17 @@ plumber.shape:
               description: >-
                 Name of a configured matcher to apply against all types in the
                 target package. Required for package-matcher mode.
+            collect:
+              type: string
+              enum: ["true", "false"]
+              description: >-
+                With "true" (requires matcher) the segment is one transformation
+                over all the types selected by the matcher instead of one per
+                type. Only plumber:render is allowed. Templates read the package
+                from $.Scope.Context.Package and the matched types (sorted by
+                FQN, possibly none) from $.Scope.Context.Types; $.Type is nil.
+                The transformation runs again, in a later pass of the run, when
+                the matched set changes.
             relative_to:
               type: string
               description: >-
@@ -460,9 +477,11 @@ plumber.shape:
     - name: "plumber:render"
       doc:
         description: >-
-          Entry-point annotation that renders the annotated struct using a
-          specified template, allowing for custom rendering of the node's code.
-          Only accepts struct types.
+          Entry-point annotation that renders the plumber/command/render
+          template of its plumber:template templates. It has no built-in
+          template, accepts any type kind and works without a type: in a
+          package-only plumber:context the template reads the package from
+          .Scope.Context.Package.
       schema:
         positional:
           type: array
@@ -472,3 +491,4 @@ plumber.shape:
             description: >-
               Default name for the rendered type. Promoted to plumber:name if
               no explicit plumber:name annotation follows.
+      handler: "plumber[shape.file]"

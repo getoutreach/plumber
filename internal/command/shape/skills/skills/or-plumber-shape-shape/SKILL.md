@@ -287,12 +287,16 @@ The block must be a **free-floating** comment group — keep a blank line
 above or below so Go's parser does not attach it to a neighbouring
 declaration.
 
-`plumber:context` supports two forms:
+`plumber:context` supports four forms:
 
 - `plumber:context "pkg/path".Type` — single-type targeting.
 - `plumber:context pkg/path matcher=<name>` — package + matcher mode,
   applying the bundle to every type in the package matched by the named
   matcher.
+- `plumber:context pkg/path` — package only (no type). `plumber:shape`
+  fails on it; use `plumber:render` for package-level output.
+- `plumber:context pkg/path matcher=<name> collect=true` — collective:
+  one transformation over all matched types, `plumber:render` only.
 
 This is the recommended way to keep a model's own doc-comment free of
 codegen annotations, or to drive shape transformations on third-party

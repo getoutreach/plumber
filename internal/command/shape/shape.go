@@ -15,6 +15,7 @@ import (
 	"path"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/dave/dst"
@@ -575,10 +576,26 @@ func collectSegmentTransformations(
 		return err
 	}
 
+	collect, err := contextCollect(m)
+	if err != nil {
+		return err
+	}
+	if collect {
+		// Package + matcher + collect=true: one transformation over all matched types.
+		return collectCollectiveContextTransformations(
+			cfg, ctx.StructurePathResolver, pkgs, holder, m.Value(), m.NamedArgs["matcher"], outputBase, appendTransformer)
+	}
+
 	if matcherName := m.NamedArgs["matcher"]; matcherName != "" {
 		// Package + matcher mode: match all types in the target package.
 		return collectMatcherContextTransformations(
 			cfg, ctx.StructurePathResolver, pkgs, holder, m.Value(), matcherName, outputBase, appendTransformer)
+	}
+
+	if isPackageContext(m) {
+		// Package-only mode: no type, the transformation targets the package itself.
+		return collectPackageContextTransformations(
+			cfg, ctx.StructurePathResolver, pkgs, holder, m.Value(), outputBase, appendTransformer)
 	}
 
 	var resolveErr error
@@ -633,21 +650,9 @@ func collectMatcherContextTransformations(
 	outputBase outputBaseFunc,
 	appendTransformer func(node model.Node, ts []Transformer),
 ) error {
-	if strings.HasPrefix(pkgPath, ".") {
-		pkgPath = path.Clean(path.Join(comment.Package.Path, pkgPath))
-	}
-
-	pkgPath, err := resolver.ResolvePackagePath(pkgPath)
+	targetPkg, err := findContextPackage(resolver, pkgs, comment, pkgPath)
 	if err != nil {
 		return err
-	}
-
-	targetPkg, found := lo.Find(pkgs, func(p *model.Package) bool {
-		return p.Path == pkgPath
-	})
-
-	if !found {
-		return fmt.Errorf("%w: package %q not found in inspected packages", errContextUnresolved, pkgPath)
 	}
 
 	m, ok := matcher.FindMatcher(cfg.Matchers, matcherName)
@@ -675,6 +680,158 @@ func collectMatcherContextTransformations(
 		appendTransformer(t, ts)
 	}
 
+	return nil
+}
+
+// isPackageContext reports whether a plumber:context targets a package only: neither a
+// matcher nor a type is given. A type FQN always carries a quoted package path
+// ("./".Type), a package context is the bare path (./payload).
+func isPackageContext(m model.Annotation) bool {
+	return m.NamedArgs["matcher"] == "" && !strings.Contains(m.Value(), `"`)
+}
+
+// findContextPackage resolves the package path of a plumber:context (relative to the
+// package holding the comment, or a structure path) to an inspected package. A package
+// not found yet is deferred to a later pass of the cascade.
+func findContextPackage(
+	resolver contract.StructurePathResolver, pkgs model.Packages, comment *model.CommentGroup, pkgPath string,
+) (*model.Package, error) {
+	if strings.HasPrefix(pkgPath, ".") {
+		pkgPath = path.Clean(path.Join(comment.Package.Path, pkgPath))
+	}
+
+	pkgPath, err := resolver.ResolvePackagePath(pkgPath)
+	if err != nil {
+		return nil, err
+	}
+
+	targetPkg, found := lo.Find(pkgs, func(p *model.Package) bool {
+		return p.Path == pkgPath
+	})
+	if !found {
+		return nil, fmt.Errorf("%w: package %q not found in inspected packages", errContextUnresolved, pkgPath)
+	}
+	return targetPkg, nil
+}
+
+// contextCollectArg is the plumber:context named argument selecting collective mode.
+const contextCollectArg = "collect"
+
+// collectPackageContextTransformations builds the transformations of a package-only
+// plumber:context segment (no type, no matcher). The transformations are not bound to a
+// type: their node is the comment group and templates read the package from
+// .Scope.Context.Package. relative_to=context resolves to the directory of the package.
+func collectPackageContextTransformations(
+	cfg *Config,
+	resolver contract.StructurePathResolver,
+	pkgs model.Packages,
+	comment *model.CommentGroup,
+	pkgPath string,
+	outputBase outputBaseFunc,
+	appendTransformer func(node model.Node, ts []Transformer),
+) error {
+	targetPkg, err := findContextPackage(resolver, pkgs, comment, pkgPath)
+	if err != nil {
+		return err
+	}
+	return buildPackageContextTransformers(cfg, comment, targetPkg, nil, false, outputBase, appendTransformer)
+}
+
+// contextCollect reports whether a plumber:context requests collect=true: one
+// transformation over all the types selected by its matcher instead of one per type.
+func contextCollect(m model.Annotation) (bool, error) {
+	v, ok := m.NamedArgs[contextCollectArg]
+	if !ok || strings.TrimSpace(v) == "" {
+		return false, nil
+	}
+	collect, err := strconv.ParseBool(v)
+	if err != nil {
+		return false, fmt.Errorf("invalid %s=%q, expected true or false", contextCollectArg, v)
+	}
+	if collect && m.NamedArgs["matcher"] == "" {
+		return false, fmt.Errorf("%s=true requires matcher=<name>", contextCollectArg)
+	}
+	return collect, nil
+}
+
+// collectCollectiveContextTransformations builds the single transformation set of a
+// plumber:context pkg matcher=<name> collect=true segment. The transformations are not
+// bound to a type: templates read the package from .Scope.Context.Package and every
+// type matching the matcher (sorted by FQN, possibly none) from .Scope.Context.Types.
+// Only plumber:render is allowed since the built-in shape and derive templates work on a
+// single type. relative_to=context resolves to the directory of the package.
+func collectCollectiveContextTransformations(
+	cfg *Config,
+	resolver contract.StructurePathResolver,
+	pkgs model.Packages,
+	comment *model.CommentGroup,
+	pkgPath string,
+	matcherName string,
+	outputBase outputBaseFunc,
+	appendTransformer func(node model.Node, ts []Transformer),
+) error {
+	targetPkg, err := findContextPackage(resolver, pkgs, comment, pkgPath)
+	if err != nil {
+		return err
+	}
+	m, ok := matcher.FindMatcher(cfg.Matchers, matcherName)
+	if !ok {
+		return fmt.Errorf("matcher %q not found in config", matcherName)
+	}
+
+	types := []*model.Type{}
+	for _, t := range targetPkg.Types {
+		if matcher.MatchRules(m.Matches, &t.Spec, t) {
+			types = append(types, t)
+		}
+	}
+	sort.SliceStable(types, func(i, j int) bool { return types[i].Spec.FQN < types[j].Spec.FQN })
+
+	return buildPackageContextTransformers(cfg, comment, targetPkg, types, true, outputBase, appendTransformer)
+}
+
+// buildPackageContextTransformers builds the transformers of the comment group for a
+// context that is a package rather than a type (package-only or collective). Their node
+// is the comment group. When collective, the matched types are set on every transformer
+// and only plumber:render is accepted.
+func buildPackageContextTransformers(
+	cfg *Config,
+	comment *model.CommentGroup,
+	targetPkg *model.Package,
+	types []*model.Type,
+	collective bool,
+	outputBase outputBaseFunc,
+	appendTransformer func(node model.Node, ts []Transformer),
+) error {
+	ts, err := buildTransformers(cfg, comment)
+	if err != nil {
+		return fmt.Errorf("failed to build transformers for node %q: %w", comment.GetPosition(), err)
+	}
+	if len(ts) == 0 {
+		return fmt.Errorf("no transformers built for context package %s", targetPkg.Path)
+	}
+	for _, tr := range ts {
+		if collective {
+			if _, ok := tr.(*RenderTransformer); !ok {
+				return fmt.Errorf("%s=true allows only %s, got %s at %s: it works on a single type, use %s",
+					contextCollectArg, contract.TransformationRender, tr.GetOptions().Name,
+					annotationLocation(tr.GetOptions()), contract.TransformationRender)
+			}
+			tr.SetContextTypes(types)
+		}
+		tr.SetParams(comment.Params)
+		tr.SetContextPackage(targetPkg)
+	}
+	// relative_to=context is the directory of the context package.
+	dirNode, err := packageDirNode(targetPkg)
+	if err != nil {
+		dirNode = nil // only an error when relative_to=context needs it: applyOutputBase reports it
+	}
+	if err := applyOutputBase(ts, outputBase, dirNode, comment.Package); err != nil {
+		return err
+	}
+
+	appendTransformer(comment, ts)
 	return nil
 }
 

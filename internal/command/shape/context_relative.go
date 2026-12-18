@@ -46,7 +46,7 @@ func resolveContextRelativeTo(
 
 	if value == contextRelativeToContext {
 		if target == nil {
-			return "", fmt.Errorf("%s=%s requires a resolved context type", contextRelativeToArg, value)
+			return "", fmt.Errorf("%s=%s requires a resolved context type or package", contextRelativeToArg, value)
 		}
 		return nodeDir(target, value)
 	}
@@ -114,6 +114,18 @@ func contextOutputBase(
 		return nil, err
 	}
 	return func(model.Node) (string, error) { return dir, nil }, nil
+}
+
+// packageDirNode returns a stand-in node located in the directory of pkg, so that
+// relative_to=context resolves to the directory of a package-only context, which is a
+// single folder just like the file of a context type. It fails when the directory of the
+// package is unknown.
+func packageDirNode(pkg *model.Package) (model.Node, error) {
+	dir := pkg.EnsureDir()
+	if dir == "" {
+		return nil, fmt.Errorf("%s=%s: package %s has no directory", contextRelativeToArg, contextRelativeToContext, pkg.Path)
+	}
+	return &model.CommentGroup{Position: model.Position{Filename: path.Join(dir, pkg.Name+".go")}, Package: pkg}, nil
 }
 
 // applyOutputBase resolves the output base for target and sets it on every transformer.

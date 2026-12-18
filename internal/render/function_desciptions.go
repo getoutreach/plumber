@@ -248,6 +248,25 @@ func FunctionsDescription() (desc contract.FunctionDescriptions, build func(
 		},
 		{
 			Description: contract.FunctionDescription{
+				Name: "fqn",
+				Description: `
+                Crafts the FQN string of a type from a package path and a type name given separately, e.g. ` + "`\"github.com/getoutreach/api\".User`" + `.
+                The package path is resolved like in ` + "`module`" + `: absolute, relative (` + "`./`, `../`" + `, resolved against the package being rendered)
+                or a structure path (` + "`structure:domain.entity`" + `). Unlike ` + "`module`" + ` it does not schedule the package for import.
+                The type name may be a type expression, e.g. ` + "`*User`" + ` or ` + "`[]User`" + `. The result feeds ` + "`type_by_fqn`" + `, ` + "`fqn_exists`" + ` and ` + "`fqn_mask`" + `.
+                An empty package path or type name is an error.
+                `,
+				Usage: `{{ with type_by_fqn (fqn "structure:domain.entity" "Article") }}{{ .Name }}{{ end }}`,
+			},
+			Func: func(c *EvaluationContext) any {
+				if c == nil {
+					return fqnOf(nil)
+				}
+				return fqnOf(c.Context)
+			},
+		},
+		{
+			Description: contract.FunctionDescription{
 				Name: "fqn_exists",
 				Description: `
                 Reports whether a type with the given FQN is declared in the inspected packages. Returns true or false.
@@ -267,6 +286,29 @@ func FunctionsDescription() (desc contract.FunctionDescriptions, build func(
 					return fqnExists(nil)
 				}
 				return fqnExists(c.Context)
+			},
+		},
+		{
+			Description: contract.FunctionDescription{
+				Name: "type_by_fqn",
+				Description: `
+                Returns the declared type (*model.Type) with the given FQN from the inspected packages, so its struct fields, interface methods
+                or annotations can be inspected, or nil when there is no such type; use it with ` + "`with`" + ` or ` + "`if`" + `.
+                The FQN is parsed like in ` + "`fqn_exists`" + `: relative package paths (` + "`./`, `../`" + `) are resolved against the package being rendered
+                and structure paths (` + "`structure:domain.entity`" + `) against the configured structures. It accepts the same optional second
+                argument, a mask (see ` + "`fqn_mask`" + `), applied to the type name before the lookup, so a type derived from the given one can be
+                resolved, e.g. with mask ` + "`%s_Filter`" + ` the FQN ` + "`github.com/getoutreach/api.User`" + ` is looked up as ` + "`github.com/getoutreach/api.User_Filter`" + `.
+
+                Only declared types match, so pointers, slices and instantiated generics never do (see ` + "`type_resolve`" + ` for those).
+                More than one mask or an empty FQN is an error.
+                `,
+				Usage: `{{ with $f := type_by_fqn .Type.Spec.FQN "%s_Filter" }}{{ range $f.Struct.Fields }}{{ .Name }};{{ end }}{{ end }}`,
+			},
+			Func: func(c *EvaluationContext) any {
+				if c == nil {
+					return typeByFQN(nil)
+				}
+				return typeByFQN(c.Context)
 			},
 		},
 	}

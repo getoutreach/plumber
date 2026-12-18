@@ -1,0 +1,15 @@
+// Generated file by plumber shape function. DON'T edit manually outside of designated areas.
+
+package rendercontext
+
+// <<plumber::Block(header)>>
+// <</plumber::Block>>
+
+// KindRenderer is the name given to plumber:render.
+// WorkerKind returns the kind of Worker.
+func WorkerKind() string {
+	return "struct"
+}
+
+// <<plumber::Block(footer)>>
+// <</plumber::Block>>
