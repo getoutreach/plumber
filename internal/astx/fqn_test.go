@@ -579,3 +579,24 @@ func TestFQNInstanceOf(t *testing.T) {
 		})
 	}
 }
+
+func TestFQNWrap(t *testing.T) {
+	tests := []struct {
+		wrapper string
+		wrapped string
+		want    string
+	}{
+		{`"github.com/example/foo".Box`, `string`, `"github.com/example/foo".Box[string]`},
+		{`*"github.com/example/foo".Box`, `string`, `*"github.com/example/foo".Box[string]`},
+		{`*"github.com/example/foo".Box`, `"github.com/google/uuid".UUID`, `*"github.com/example/foo".Box["github.com/google/uuid".UUID]`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.wrapper+"/"+tt.wrapped, func(t *testing.T) {
+			wrapper, err := ParseFQN(tt.wrapper)
+			assert.NilError(t, err)
+			wrapped, err := ParseFQN(tt.wrapped)
+			assert.NilError(t, err)
+			assert.Equal(t, wrapper.Wrap(wrapped).String(), tt.want)
+		})
+	}
+}
