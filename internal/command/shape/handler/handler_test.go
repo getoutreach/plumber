@@ -44,3 +44,18 @@ func TestExpandCommandNamedArgs(t *testing.T) {
 		})
 	}
 }
+
+// TestExpandCommandKeepsArgs checks that expanding the args of one notification group does not
+// change the configured args used for the next group.
+func TestExpandCommandKeepsArgs(t *testing.T) {
+	args := []string{"{{ .Source.NamedArgs.path }}"}
+
+	first, err := expandCommand("run", args, map[string]string{"path": "a"})
+	assert.NilError(t, err)
+	second, err := expandCommand("run", args, map[string]string{"path": "b"})
+	assert.NilError(t, err)
+
+	assert.Equal(t, first, `run "a"`)
+	assert.Equal(t, second, `run "b"`)
+	assert.DeepEqual(t, args, []string{"{{ .Source.NamedArgs.path }}"})
+}
