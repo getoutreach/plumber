@@ -28,6 +28,9 @@ type (
 		Templates       []string
 		DataFactoryFunc func(scope Scope) any
 		PathResolver    PathResolverFunc
+		// Packages holds the inspected packages, used to look up declared types by FQN
+		// (fqn_exists template function). It is nil when no package was inspected.
+		Packages model.Packages
 	}
 
 	// Context defines the interface for accessing rendering context information and options.
@@ -44,6 +47,7 @@ type (
 		WithDataFactoryFunc(f func(scope Scope) any)
 		DataFactory(scope Scope) any
 		GetPathResolver() PathResolverFunc
+		GetPackages() model.Packages
 		Context() ContextCloner
 	}
 
@@ -119,6 +123,10 @@ func (c *RenderContext) GetPathResolver() PathResolverFunc {
 	return c.PathResolver
 }
 
+func (c *RenderContext) GetPackages() model.Packages {
+	return c.Packages
+}
+
 func (c *RenderContext) ContextRenderOptions() []gen.RenderOptionsFunc {
 	opts := make([]gen.RenderOptionsFunc, 0, len(c.RenderOptions)+1)
 	opts = append(opts, c.RenderOptions...)
@@ -140,5 +148,6 @@ func (c *RenderContext) Clone() ContextCloner {
 		Templates:       append([]string{}, c.Templates...),
 		DataFactoryFunc: c.DataFactoryFunc,
 		PathResolver:    c.PathResolver,
+		Packages:        c.Packages,
 	}
 }

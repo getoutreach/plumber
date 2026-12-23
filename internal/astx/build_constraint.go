@@ -10,6 +10,7 @@ package astx
 import (
 	"bufio"
 	"bytes"
+	"fmt"
 	"go/build/constraint"
 	"sort"
 	"strings"
@@ -93,4 +94,48 @@ func collectPositiveTags(expr constraint.Expr, negated bool, out *[]string) {
 		collectPositiveTags(e.X, negated, out)
 		collectPositiveTags(e.Y, negated, out)
 	}
+}
+
+// BuildConstraintLines combines the given build constraint expressions (for example
+// "!goverter" or "linux || darwin") with a logical AND and returns the header lines
+// declaring it: the //go:build line followed by the legacy // +build lines. It returns
+// nil for no expressions and an error when an expression cannot be parsed.
+func BuildConstraintLines(expressions []string) ([]string, error) {
+	var combined constraint.Expr
+	for _, e := range expressions {
+		expr, err := constraint.Parse("//go:build " + e)
+		if err != nil {
+			return nil, fmt.Errorf("invalid build constraint %q: %w", e, err)
+		}
+		if combined == nil {
+			combined = expr
+			continue
+		}
+		combined = &constraint.AndExpr{X: combined, Y: expr}
+	}
+	if combined == nil {
+		return nil, nil
+	}
+	lines := []string{"//go:build " + combined.String()}
+	plus, err := constraint.PlusBuildLines(combined)
+	if err != nil {
+		// No legacy equivalent exists: the //go:build line alone is enough.
+		return lines, nil
+	}
+	return append(lines, plus...), nil
+}
+
+// HasBuildConstraint reports whether the comment lines contain a //go:build or a
+// legacy // +build directive, and returns the //go:build expression when present.
+func HasBuildConstraint(comments []string) (has bool, goBuild string) {
+	for _, c := range comments {
+		c = strings.TrimSpace(c)
+		if constraint.IsGoBuild(c) {
+			return true, strings.TrimSpace(strings.TrimPrefix(c, "//go:build"))
+		}
+		if constraint.IsPlusBuild(c) {
+			has = true
+		}
+	}
+	return has, goBuild
 }

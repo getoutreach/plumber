@@ -1,0 +1,9 @@
+package collect
+
+// plumber:context ./ matcher=structs collect=true
+// plumber:shape
+// plumber:template collect.registry
+// plumber:output registry_gen.go
+
+// Placeholder2 keeps the comment group above detached from any declaration.
+var Placeholder2 = 1

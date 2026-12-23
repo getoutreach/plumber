@@ -25,8 +25,9 @@ import (
 
 // AugmentResult contains information about the augmentation operation
 type AugmentResult struct {
-	Added   []string // Names of fields that were added
-	Skipped []string // Names of fields that were skipped (already exist)
+	Added    []string // Names of fields that were added
+	Skipped  []string // Names of fields that were skipped (already exist)
+	Resolved []string // Descriptions of discovery.Undefined arguments that were replaced by a provider
 }
 
 // Augmenter handles AST modifications to add missing fields to container structs
@@ -73,9 +74,14 @@ func (a *Augmenter) AugmentContainerStruct(
 		result, _ = a.addFieldsToStruct(file, containerName, structDecl, missingProviders, importAliases, providerMap)
 	}
 
+	// Dependencies left undefined by a previous run may have a provider now. Do it before
+	// requiring the dependencies, which picks up the .Instance() calls it adds.
+	resolved := a.replaceUndefined(pkg, file, containerName, providers, providerMap)
+	result.Resolved = resolved
+
 	changed := a.ensureDependencyRequired(dec, file, containerName)
 
-	if changed || len(missingProviders) > 0 {
+	if changed || len(missingProviders) > 0 || len(resolved) > 0 {
 		// Write the modified AST back to the file
 		if err := a.writeFile(containerPath, file, dec); err != nil {
 			return nil, fmt.Errorf("failed to write file: %w", err)
@@ -248,30 +254,7 @@ func (a *Augmenter) addFieldsToStruct(
 
 		args := lo.Map(provider.Constructor.Parameters, func(param *contract.ParameterInfo, _ int) dst.Expr {
 			if candidates := MatchProviders(providerMap, param.TypeInfo.Type, containerName, provider.Name); len(candidates) > 0 {
-				mappedArgs := lo.Map(candidates, func(p *contract.ContainerProvider, _ int) dst.Expr {
-					exp := providerPathExpr(p, containerName)
-					return &dst.CallExpr{
-						Fun: &dst.SelectorExpr{
-							X: exp,
-							Sel: &dst.Ident{
-								Name: "Instance",
-							},
-						},
-					}
-				})
-				if len(mappedArgs) == 1 {
-					return mappedArgs[0]
-				}
-				c := &dst.CallExpr{
-					Fun: &dst.Ident{
-						Name: "OneOf",
-						Path: "github.com/getoutreach/plumber/discovery",
-					},
-					Args: newLinedArguments(mappedArgs),
-				}
-				c.Decs.Before = dst.NewLine
-				c.Decs.After = dst.NewLine
-				return c
+				return candidatesArgument(candidates, containerName)
 			}
 
 			return &dst.CallExpr{
@@ -279,7 +262,7 @@ func (a *Augmenter) addFieldsToStruct(
 					Indices: []dst.Expr{astx.ToTypeDefinition(param.TypeInfo.Type)},
 					X: &dst.Ident{
 						Name: "Undefined",
-						Path: "github.com/getoutreach/plumber/discovery",
+						Path: discoveryPackagePath,
 					},
 				},
 			}
@@ -315,6 +298,33 @@ func (a *Augmenter) addFieldsToStruct(
 	}
 
 	return result, neededPackages
+}
+
+// discoveryPackagePath is the import path of the package declaring the sentinel functions.
+const discoveryPackagePath = "github.com/getoutreach/plumber/discovery"
+
+// candidatesArgument builds the argument wiring a dependency from the providers able
+// to satisfy it: `x.Instance()` for a single provider or `discovery.OneOf(...)` listing
+// all of them, which the user has to narrow down manually.
+func candidatesArgument(candidates []*contract.ContainerProvider, containerName string) dst.Expr {
+	mappedArgs := lo.Map(candidates, func(p *contract.ContainerProvider, _ int) dst.Expr {
+		return &dst.CallExpr{
+			Fun: &dst.SelectorExpr{
+				X:   providerPathExpr(p, containerName),
+				Sel: &dst.Ident{Name: "Instance"},
+			},
+		}
+	})
+	if len(mappedArgs) == 1 {
+		return mappedArgs[0]
+	}
+	c := &dst.CallExpr{
+		Fun:  &dst.Ident{Name: "OneOf", Path: discoveryPackagePath},
+		Args: newLinedArguments(mappedArgs),
+	}
+	c.Decs.Before = dst.NewLine
+	c.Decs.After = dst.NewLine
+	return c
 }
 
 // appendSpaced appends stmts to list separating every appended statement from the

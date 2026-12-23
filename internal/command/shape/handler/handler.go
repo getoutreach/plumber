@@ -156,15 +156,18 @@ func expandCommand(commandTemplate string, args []string, namedArgs map[string]s
 		return "", fmt.Errorf("expanding command template: %w", err)
 	}
 
+	// Expand into a new slice: args belongs to the handler config and is expanded again for
+	// every group of notifications.
+	expanded := make([]string, len(args))
 	for i, arg := range args {
 		expandedArg, err := expandValue(arg, namedArgs)
 		if err != nil {
 			return "", fmt.Errorf("expanding command arg %d: %w", i, err)
 		}
-		args[i] = fmt.Sprintf("%q", expandedArg)
+		expanded[i] = fmt.Sprintf("%q", expandedArg)
 	}
 
-	return commandTemplate + " " + strings.Join(args, " "), nil
+	return commandTemplate + " " + strings.Join(expanded, " "), nil
 }
 
 // expandValue expands the handler command template with the aggregated named arguments.

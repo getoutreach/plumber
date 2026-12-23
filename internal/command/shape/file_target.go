@@ -136,7 +136,10 @@ func matchTarget(transformations []Transformation, target FileTarget) ([]Transfo
 			continue
 		}
 
-		for _, ann := range t.Transformer.GetAnnotations() {
+		// The entry-point annotation (plumber:derive/shape/render, possibly implied by a
+		// macro) is held in the transformer options, not in its annotations.
+		candidates := append([]model.Annotation{t.Transformer.GetOptions()}, t.Transformer.GetAnnotations()...)
+		for _, ann := range candidates {
 			// Position is matching position of the macro
 			if ann.ImpliedBy != nil && ann.ImpliedBy.Position != nil {
 				p = *ann.ImpliedBy.Position

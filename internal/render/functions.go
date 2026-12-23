@@ -221,6 +221,30 @@ func modulePath(context Context) func(modulePath string) (string, error) {
 	}
 }
 
+// fqnOf returns a template function crafting the FQN of a type from a package path and a
+// type name given separately. The package path is resolved like in module (absolute,
+// relative to the package being rendered, or structure:<name>); the module is not
+// registered for import.
+func fqnOf(context Context) func(modulePath, typeName string) (string, error) {
+	return func(modulePath, typeName string) (string, error) {
+		if modulePath == "" {
+			return "", fmt.Errorf("fqn: module path is required")
+		}
+		if typeName == "" {
+			return "", fmt.Errorf("fqn: type name is required")
+		}
+		p, err := resolveModulePath(context, modulePath)
+		if err != nil {
+			return "", fmt.Errorf("fqn: %w", err)
+		}
+		fqn, err := astx.CraftFQN(p, typeName)
+		if err != nil {
+			return "", fmt.Errorf("fqn: failed to craft FQN for type %q in module %q: %w", typeName, p, err)
+		}
+		return fqn.String(), nil
+	}
+}
+
 func module(context Context) func(modulePath ...string) (ModuleRef, error) {
 	modules := context.GetModules()
 	return func(modulePath ...string) (ModuleRef, error) {
@@ -301,18 +325,27 @@ func filePackageDescription(scope Scope) func(s string) string {
 	}
 }
 
-func fileBuildConstraint(scope Scope) func(s string) string {
-	return func(s string) string {
-		if f, ok := scope["File"].(Scope); ok {
-			if a, ok := f["BuildConstraint"].([]string); ok {
-				if !lo.Contains(a, s) {
-					f["BuildConstraint"] = append(a, s)
-				}
-			} else {
-				f["BuildConstraint"] = []string{s}
-			}
+// fileBuildConstraint records a build constraint expression for the current file. All
+// recorded expressions are combined with a logical AND; the resulting header lines are
+// stored in File.BuildConstraintLines for the file template and the inplace merge.
+func fileBuildConstraint(scope Scope) func(s string) (string, error) {
+	return func(s string) (string, error) {
+		f, ok := scope["File"].(Scope)
+		if !ok {
+			return "", nil
 		}
-		return ""
+		constraints, _ := f["BuildConstraint"].([]string)
+		if lo.Contains(constraints, s) {
+			return "", nil
+		}
+		constraints = append(constraints[:len(constraints):len(constraints)], s)
+		lines, err := astx.BuildConstraintLines(constraints)
+		if err != nil {
+			return "", err
+		}
+		f["BuildConstraint"] = constraints
+		f["BuildConstraintLines"] = lines
+		return "", nil
 	}
 }
 

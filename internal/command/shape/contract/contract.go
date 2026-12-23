@@ -7,6 +7,7 @@ package contract
 
 import (
 	"context"
+	"sync"
 
 	"github.com/getoutreach/plumber/internal/genius/gen"
 	"github.com/getoutreach/plumber/query/model"
@@ -198,6 +199,11 @@ type ShapingContext struct {
 	BaseDir               string
 	RepoModule            ModuleInfo
 	Module                ModuleInfo
+
+	// ImportNames caches import path -> package name resolved while restoring outputs,
+	// shared by all the restores of a run so that each import is resolved (a go list
+	// call) at most once.
+	ImportNames sync.Map
 }
 
 // ModuleInfo represents information about a Go module, including its name, normalized name, path, and relative path.

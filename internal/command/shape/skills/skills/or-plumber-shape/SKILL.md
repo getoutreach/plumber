@@ -1,6 +1,6 @@
 ---
 name: or-plumber-shape
-description: "Overview of plumber's shape command for annotation-driven code generation — entry-point annotations (derive, shape, query), package-level `plumber:context`, modes, configuration, and pointers to the per-feature skills (derive, shape, query, annotations, functions, structure)."
+description: "Overview of plumber's shape command for annotation-driven code generation — entry-point annotations (derive, shape, render, query), package-level `plumber:context`, modes, configuration, and pointers to the per-feature skills (derive, shape, query, annotations, functions, structure)."
 ---
 
 # Shape — Annotation-Driven Code Generation
@@ -17,6 +17,7 @@ has its own deep-dive skill:
 |---|---|
 | `or-plumber-shape-derive` | `plumber:derive` — projecting a filtered subset struct, with `generated` vs `inplace` modes, idempotent merge mechanics, filters, field wrappers. |
 | `or-plumber-shape-shape` | `plumber:shape` — template-driven rendering for structs and interfaces, scopes, multi-template output. |
+| *(this skill)* | `plumber:render` — template rendering without a type (package context), see below. |
 | `or-plumber-shape-query` | `plumber:query` — populating slice variables with regex-matched functions/methods/fields. |
 | `or-plumber-shape-annotations` | Project-resolved catalog of registered options (`plumber:<name>`) and macros (`@<name>`) with schemas. |
 | `or-plumber-shape-functions` | Template helper functions available during rendering and macro/mixin expansion. |
@@ -169,6 +170,38 @@ that does not exist yet) the packages are re-inspected and only those
 skipped / newly discovered transformations run again. Limit with
 `plumber.shape.maxPasses` or `plumber shape --max-passes N` (default 5,
 `1` disables). Generated code must compile for re-inspection to succeed.
+### `plumber:render` — template without a type
+
+Renders the `plumber/command/render` template defined by its
+`plumber:template` templates. Unlike `plumber:shape` and `plumber:derive`
+it has **no built-in template**, accepts **any type kind**, and the type is
+**optional**: a `plumber:context` that is a bare package path (no type, no
+`matcher=`) targets the package itself. Use it for package-level output —
+registries, wiring, anything driven by `plumber:param` / `plumber:scope` —
+that has no single source type.
+
+```go
+// plumber:context ./payload
+// plumber:render
+// plumber:template payload.registry
+// plumber:output registry.go
+```
+
+```
+{{define "plumber/command/render"}}
+func PayloadNames() []string {
+	return []string{ {{- range $.Scope.Context.Package.Types }}"{{ .Name }}",{{ end -}} }
+}
+{{end}}
+```
+
+In a package context `$.Type` is `nil`; read `$.Scope.Context.Package` (the
+target `*model.Package`), `$.Scope.Params` and `$.Scope.Custom`. With a type
+context or on a declaration `$.Type` is set and `$.Scope.Context.Package` is
+`nil`. `plumber:shape` / `plumber:derive` fail on a package context.
+`relative_to=context` resolves to the directory of the context package. The template runs once
+per context, not once per type.
+
 A single run is enough — do not run `plumber shape` repeatedly to resolve
 dependencies.
 
@@ -205,12 +238,14 @@ that are **not attached to a declaration's doc-comment** are eligible.
 Place the block on a blank line above or below the surrounding code so
 Go's parser treats it as free-floating.
 
-`plumber:context` supports two forms:
+`plumber:context` supports four forms:
 
 | Form | Effect |
 |---|---|
 | `plumber:context "pkg/path".Type` | **Single-type** — the annotation block applies to one specific type. |
 | `plumber:context pkg/path matcher=<name>` | **Package + matcher** — the block applies to every type in the package matched by the named matcher (see `plumber.shape.matchers` in config). |
+| `plumber:context pkg/path` | **Package only** — no type; the block targets the package itself. Only `plumber:render` accepts it (see below). |
+| `plumber:context pkg/path matcher=<name> collect=true` | **Collective** — one transformation over *all* matched types (registries, dispatch). Only `plumber:render`; types in `$.Scope.Context.Types` (sorted by FQN, may be empty), package in `$.Scope.Context.Package`, `$.Type` nil. Re-renders when later passes find more matches. |
 
 Use `plumber:context` when:
 

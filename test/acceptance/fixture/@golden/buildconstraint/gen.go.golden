@@ -1,0 +1,18 @@
+//go:build linux
+// +build linux
+
+// Generated file by plumber shape function. DON'T edit manually outside of designated areas.
+
+package buildconstraint
+
+// <<plumber::Block(header)>>
+// <</plumber::Block>>
+
+// AGen is generated.
+type AGen struct{}
+
+// BGen is generated.
+type BGen struct{}
+
+// <<plumber::Block(footer)>>
+// <</plumber::Block>>

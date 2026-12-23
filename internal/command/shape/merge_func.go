@@ -7,6 +7,8 @@ package shape
 
 import (
 	"fmt"
+	"go/build/constraint"
+	"slices"
 
 	"github.com/dave/dst"
 	"github.com/getoutreach/plumber/internal/astx"
@@ -23,7 +25,7 @@ func mergeFunc(
 	// Find the existing function by name in the package.
 	// For methods (functions with receivers), search the receiver type's methods.
 	// For top-level functions, search pkg.Functions.
-	existing := findExistingFunc(pkg, generated)
+	existing := existingFuncFor(pkg, generated, opts)
 
 	if existing == nil {
 		// Function not found — add it to the file selected by output (creating
@@ -79,6 +81,9 @@ type funcMergeOptions struct {
 	// preferOutput places new methods into the output file rather than the file
 	// declaring the receiver type (explicit plumber:output).
 	preferOutput bool
+	// buildConstraint is the //go:build expression requested for the output file;
+	// see MergeOption.BuildConstraint.
+	buildConstraint string
 	// generatedTypes holds the type names declared by the generated file being
 	// merged; such types are added to the output package by the same merge.
 	generatedTypes map[string]bool
@@ -228,6 +233,46 @@ func receiverTypeName(recv *dst.Field) string {
 		}
 	}
 	return ""
+}
+
+// existingFuncFor returns the existing function the generated declaration is merged
+// into: the one found by findExistingFunc unless it lives in a file that is mutually
+// exclusive with the requested output build constraint (e.g. the "!goverter"
+// implementation next to the "goverter" signature stubs), which declares a variant of the
+// function rather than the function itself.
+func existingFuncFor(pkg *model.Package, generated *dst.FuncDecl, opts funcMergeOptions) *model.Function {
+	existing := findExistingFunc(pkg, generated)
+	if existing != nil && excludedByBuildConstraint(pkg, existing.Position.Filename, opts.buildConstraint) {
+		return nil
+	}
+	return existing
+}
+
+// excludedByBuildConstraint reports whether the file filename carries a //go:build
+// constraint that is false whenever the wanted constraint holds, i.e. the two files
+// are never compiled together. A file without a constraint, an empty or an unparsable
+// expression is never excluded.
+func excludedByBuildConstraint(pkg *model.Package, filename, wanted string) bool {
+	if wanted == "" {
+		return false
+	}
+	file := pkg.File(filename)
+	if file == nil {
+		return false
+	}
+	has, expr := astx.HasBuildConstraint(file.Decs.Start.All())
+	if !has || expr == "" {
+		return false
+	}
+	have, err := constraint.Parse("//go:build " + expr)
+	if err != nil {
+		return false
+	}
+	tags, err := astx.PositiveBuildTags([]byte("//go:build " + wanted + "\n\npackage x\n"))
+	if err != nil {
+		return false
+	}
+	return !have.Eval(func(tag string) bool { return slices.Contains(tags, tag) })
 }
 
 // findExistingFunc searches for an existing function/method in the package model.

@@ -11,6 +11,7 @@ import (
 
 	"github.com/getoutreach/plumber/internal/command/shape"
 	"github.com/getoutreach/plumber/internal/command/shape/config"
+	"github.com/getoutreach/plumber/internal/command/shape/defaults"
 	"github.com/getoutreach/plumber/internal/command/shape/structure"
 )
 
@@ -46,5 +47,31 @@ func TestBuildMacroHandlerNested(t *testing.T) {
 		"@explicit": "custom",
 		"@cycle.a":  "",
 		"@cycle.b":  "",
+	})
+}
+
+// TestBuildMacroHandlerDefaultEntryPoints verifies that every built-in entry-point
+// annotation carries a handler, so a macro whose body only has plumber:render (no shape
+// or derive) still resolves one.
+func TestBuildMacroHandlerDefaultEntryPoints(t *testing.T) {
+	defaultCfg, err := defaults.Load()
+	assert.NilError(t, err)
+
+	cfg := &shape.Config{
+		Options: defaultCfg.Options,
+		Macros: []config.MacroConfig{
+			macro("@only.render", "// plumber:context ./\n// plumber:render\n// plumber:template x", ""),
+			macro("@only.shape", "// plumber:shape", ""),
+			macro("@only.derive", "// plumber:derive", ""),
+		},
+	}
+	got := map[string]string{}
+	for _, m := range Build(cfg, &structure.NoopResolver{}).Macros {
+		got[m.Name] = m.Metadata.Handler
+	}
+	assert.DeepEqual(t, got, map[string]string{
+		"@only.render": "plumber[shape.file]",
+		"@only.shape":  "plumber[shape.file]",
+		"@only.derive": "plumber[shape.file]",
 	})
 }

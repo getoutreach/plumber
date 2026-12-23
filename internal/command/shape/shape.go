@@ -13,8 +13,11 @@ import (
 	"fmt"
 	"os"
 	"path"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/dave/dst"
 	"github.com/dave/dst/decorator"
@@ -76,14 +79,24 @@ func Run(ctx *contract.ShapingContext, cfg *Config, targets []FileTarget) error 
 			return err
 		}
 
-		// Filter transformations by file targets when provided.
-		transformations, err = filterTransformations(transformations, targets)
-		if err != nil {
-			return err
-		}
+		// Keys are assigned before filtering so they do not depend on the file targets.
 		assignTransformationKeys(transformations)
 
-		expanded, expandErr := expandTransformations(ctx, cfg, pkgs, transformations, state.candidate)
+		// Filter transformations by file targets when provided.
+		var expanded []Transformation
+		var expandErr error
+		if len(targets) == 0 {
+			expanded, expandErr = expandTransformations(ctx, cfg, pkgs, transformations, state.candidate)
+		} else {
+			var selected []Transformation
+			selected, err = filterTransformations(transformations, targets)
+			if err != nil {
+				return err
+			}
+			// A targeted transformation may share its output file with transformations
+			// declared elsewhere (other files or lines); keep those so nothing is lost.
+			expanded, transformations, expandErr = expandWithSharedOutputs(ctx, cfg, pkgs, transformations, selected, state.candidate)
+		}
 		if expandErr != nil {
 			if !errors.Is(expandErr, errTransformationsSkipped) {
 				return expandErr
@@ -201,27 +214,26 @@ func runTargeted(ctx *contract.ShapingContext, cfg *Config, pkgs model.Packages)
 	ann := model.NewAnnotation(cfg.Target.Macro, cfg.Target.Args, model.WithNamedArgs(cfg.Target.NamedArgs))
 	typ.TypeNode.Annotations = append(typ.TypeNode.Annotations, ann)
 
-	// Expand macros (only targeted type has the injected macro)
+	// Expand macros in all packages: the injected macro on the targeted type and the
+	// macros of every other node that may write into the same output file.
 	skippedGroups, err := expand.Macros(ctx.StructurePathResolver, pkgs, cfg.Macros)
 	if err != nil {
 		return err
 	}
 	reportSkippedGroups(ctx, skippedGroups, 1)
 
-	// Build transformers for the single type
-	ts, err := buildTransformers(cfg, typ.TypeNode)
+	// Collect every transformation of the scanned packages, not only the targeted one.
+	// A generated output file is rewritten from the transformations targeting it, so
+	// running the targeted macro alone would drop the content of all the others.
+	all, _, err := collectTransformations(ctx, cfg, pkgs)
 	if err != nil {
-		return fmt.Errorf("failed to build transformers for %q: %w", cfg.Target.TypeFQN, err)
+		return fmt.Errorf("failed to collect transformations for %q: %w", cfg.Target.TypeFQN, err)
 	}
+	assignTransformationKeys(all)
 
-	// Build transformations
-	var transformations []Transformation
-	for _, t := range ts {
-		transformations = append(transformations, Transformation{
-			Node:        typ,
-			Transformer: t,
-			//Path:        buildPath(t.Mode(), t.GetPackage().Path, typ.GetPosition().Filename, t.Output()),
-		})
+	transformations, err := selectTargetedTransformations(ctx, cfg, pkgs, all, typ, ann)
+	if err != nil {
+		return err
 	}
 
 	// Render and restore using the same interleaved pipeline as Run (single pass).
@@ -235,6 +247,103 @@ func runTargeted(ctx *contract.ShapingContext, cfg *Config, pkgs model.Packages)
 	}
 
 	return executeHandlers(ctx, cfg)
+}
+
+// selectTargetedTransformations returns the expanded transformations produced by the
+// injected macro annotation on typ, plus every other transformation writing to the same
+// output file (see expandWithSharedOutputs).
+func selectTargetedTransformations(
+	ctx *contract.ShapingContext, cfg *Config, pkgs model.Packages,
+	all []Transformation, typ *model.Type, injected model.Annotation,
+) ([]Transformation, error) {
+	targetKey := nodeKey(typ)
+	targeted := lo.Filter(all, func(t Transformation, _ int) bool {
+		return nodeKey(t.Node) == targetKey && impliedByInjected(t.Transformer, injected)
+	})
+	if len(targeted) == 0 {
+		return nil, fmt.Errorf("macro %q produced no transformations for %q", cfg.Target.Macro, cfg.Target.TypeFQN)
+	}
+
+	expanded, _, err := expandWithSharedOutputs(ctx, cfg, pkgs, all, targeted, nil)
+	return expanded, err
+}
+
+// expandWithSharedOutputs expands the selected transformations and adds every other
+// transformation of all that writes to the same output file as a selected one, so that
+// regenerating or merging the file loses nothing the others contribute to it. Both the
+// file+line filter and the single-type mode select a subset of all transformations
+// before their outputs are known; this widens that subset.
+//
+// It returns the expanded transformations (in the order of all) and the considered
+// ones, i.e. the selected and the output-sharing ones before expansion. A failure to
+// expand a selected transformation is reported through announce and returned wrapped in
+// errTransformationsSkipped, like expandTransformations does. Other transformations
+// failing to expand are skipped silently as their output is unknown. announce nil
+// announces all selected transformations.
+func expandWithSharedOutputs(
+	ctx *contract.ShapingContext, cfg *Config, pkgs []*model.Package,
+	all, selected []Transformation, announce func(Transformation) bool,
+) (expanded, considered []Transformation, err error) {
+	if announce == nil {
+		announce = func(Transformation) bool { return true }
+	}
+	expandedSelected, selectedErr := expandTransformations(ctx, cfg, pkgs, selected, announce)
+	if selectedErr != nil && !errors.Is(selectedErr, errTransformationsSkipped) {
+		return nil, nil, selectedErr
+	}
+
+	selectedKeys := lo.SliceToMap(selected, func(t Transformation) (string, struct{}) { return t.Key, struct{}{} })
+	outputs := make(map[string]struct{}, len(expandedSelected))
+	for _, t := range expandedSelected {
+		outputs[t.Transformer.Output()] = struct{}{}
+	}
+
+	others := lo.Filter(all, func(t Transformation, _ int) bool {
+		_, isSelected := selectedKeys[t.Key]
+		return !isSelected
+	})
+	expandedOthers, othersErr := expandTransformations(ctx, cfg, pkgs, others, func(Transformation) bool { return false })
+	if othersErr != nil && !errors.Is(othersErr, errTransformationsSkipped) {
+		return nil, nil, othersErr
+	}
+	shared := map[string]struct{}{}
+	for _, t := range expandedOthers {
+		if _, ok := outputs[t.Transformer.Output()]; ok {
+			shared[t.Key] = struct{}{}
+			if announce(t) {
+				ctx.TransformerAdded(t.Transformer, t.Node)
+			}
+		}
+	}
+
+	expandedByKey := lo.SliceToMap(append(expandedSelected, expandedOthers...),
+		func(t Transformation) (string, Transformation) { return t.Key, t })
+	for _, t := range all {
+		_, isSelected := selectedKeys[t.Key]
+		_, isShared := shared[t.Key]
+		if !isSelected && !isShared {
+			continue
+		}
+		considered = append(considered, t)
+		if e, ok := expandedByKey[t.Key]; ok {
+			expanded = append(expanded, e)
+		}
+	}
+	return expanded, considered, selectedErr
+}
+
+// impliedByInjected reports whether the transformer was created by the synthetic macro
+// annotation injected for the target (it has no source position, unlike annotations
+// written in code).
+func impliedByInjected(t Transformer, injected model.Annotation) bool {
+	matches := func(a model.Annotation) bool {
+		return a.ImpliedBy != nil && a.ImpliedBy.Position == nil && a.ImpliedBy.Name == injected.Name &&
+			slices.Equal(a.ImpliedBy.Args, injected.Args)
+	}
+	if matches(t.GetOptions()) {
+		return true
+	}
+	return lo.ContainsBy(t.GetAnnotations(), matches)
 }
 
 // resolveTargetType resolves the target type from the given FQN string.
@@ -468,10 +577,26 @@ func collectSegmentTransformations(
 		return err
 	}
 
+	collect, err := contextCollect(m)
+	if err != nil {
+		return err
+	}
+	if collect {
+		// Package + matcher + collect=true: one transformation over all matched types.
+		return collectCollectiveContextTransformations(
+			cfg, ctx.StructurePathResolver, pkgs, holder, m.Value(), m.NamedArgs["matcher"], outputBase, appendTransformer)
+	}
+
 	if matcherName := m.NamedArgs["matcher"]; matcherName != "" {
 		// Package + matcher mode: match all types in the target package.
 		return collectMatcherContextTransformations(
 			cfg, ctx.StructurePathResolver, pkgs, holder, m.Value(), matcherName, outputBase, appendTransformer)
+	}
+
+	if isPackageContext(m) {
+		// Package-only mode: no type, the transformation targets the package itself.
+		return collectPackageContextTransformations(
+			cfg, ctx.StructurePathResolver, pkgs, holder, m.Value(), outputBase, appendTransformer)
 	}
 
 	var resolveErr error
@@ -526,21 +651,9 @@ func collectMatcherContextTransformations(
 	outputBase outputBaseFunc,
 	appendTransformer func(node model.Node, ts []Transformer),
 ) error {
-	if strings.HasPrefix(pkgPath, ".") {
-		pkgPath = path.Clean(path.Join(comment.Package.Path, pkgPath))
-	}
-
-	pkgPath, err := resolver.ResolvePackagePath(pkgPath)
+	targetPkg, err := findContextPackage(resolver, pkgs, comment, pkgPath)
 	if err != nil {
 		return err
-	}
-
-	targetPkg, found := lo.Find(pkgs, func(p *model.Package) bool {
-		return p.Path == pkgPath
-	})
-
-	if !found {
-		return fmt.Errorf("%w: package %q not found in inspected packages", errContextUnresolved, pkgPath)
 	}
 
 	m, ok := matcher.FindMatcher(cfg.Matchers, matcherName)
@@ -568,6 +681,158 @@ func collectMatcherContextTransformations(
 		appendTransformer(t, ts)
 	}
 
+	return nil
+}
+
+// isPackageContext reports whether a plumber:context targets a package only: neither a
+// matcher nor a type is given. A type FQN always carries a quoted package path
+// ("./".Type), a package context is the bare path (./payload).
+func isPackageContext(m model.Annotation) bool {
+	return m.NamedArgs["matcher"] == "" && !strings.Contains(m.Value(), `"`)
+}
+
+// findContextPackage resolves the package path of a plumber:context (relative to the
+// package holding the comment, or a structure path) to an inspected package. A package
+// not found yet is deferred to a later pass of the cascade.
+func findContextPackage(
+	resolver contract.StructurePathResolver, pkgs model.Packages, comment *model.CommentGroup, pkgPath string,
+) (*model.Package, error) {
+	if strings.HasPrefix(pkgPath, ".") {
+		pkgPath = path.Clean(path.Join(comment.Package.Path, pkgPath))
+	}
+
+	pkgPath, err := resolver.ResolvePackagePath(pkgPath)
+	if err != nil {
+		return nil, err
+	}
+
+	targetPkg, found := lo.Find(pkgs, func(p *model.Package) bool {
+		return p.Path == pkgPath
+	})
+	if !found {
+		return nil, fmt.Errorf("%w: package %q not found in inspected packages", errContextUnresolved, pkgPath)
+	}
+	return targetPkg, nil
+}
+
+// contextCollectArg is the plumber:context named argument selecting collective mode.
+const contextCollectArg = "collect"
+
+// collectPackageContextTransformations builds the transformations of a package-only
+// plumber:context segment (no type, no matcher). The transformations are not bound to a
+// type: their node is the comment group and templates read the package from
+// .Scope.Context.Package. relative_to=context resolves to the directory of the package.
+func collectPackageContextTransformations(
+	cfg *Config,
+	resolver contract.StructurePathResolver,
+	pkgs model.Packages,
+	comment *model.CommentGroup,
+	pkgPath string,
+	outputBase outputBaseFunc,
+	appendTransformer func(node model.Node, ts []Transformer),
+) error {
+	targetPkg, err := findContextPackage(resolver, pkgs, comment, pkgPath)
+	if err != nil {
+		return err
+	}
+	return buildPackageContextTransformers(cfg, comment, targetPkg, nil, false, outputBase, appendTransformer)
+}
+
+// contextCollect reports whether a plumber:context requests collect=true: one
+// transformation over all the types selected by its matcher instead of one per type.
+func contextCollect(m model.Annotation) (bool, error) {
+	v, ok := m.NamedArgs[contextCollectArg]
+	if !ok || strings.TrimSpace(v) == "" {
+		return false, nil
+	}
+	collect, err := strconv.ParseBool(v)
+	if err != nil {
+		return false, fmt.Errorf("invalid %s=%q, expected true or false", contextCollectArg, v)
+	}
+	if collect && m.NamedArgs["matcher"] == "" {
+		return false, fmt.Errorf("%s=true requires matcher=<name>", contextCollectArg)
+	}
+	return collect, nil
+}
+
+// collectCollectiveContextTransformations builds the single transformation set of a
+// plumber:context pkg matcher=<name> collect=true segment. The transformations are not
+// bound to a type: templates read the package from .Scope.Context.Package and every
+// type matching the matcher (sorted by FQN, possibly none) from .Scope.Context.Types.
+// Only plumber:render is allowed since the built-in shape and derive templates work on a
+// single type. relative_to=context resolves to the directory of the package.
+func collectCollectiveContextTransformations(
+	cfg *Config,
+	resolver contract.StructurePathResolver,
+	pkgs model.Packages,
+	comment *model.CommentGroup,
+	pkgPath string,
+	matcherName string,
+	outputBase outputBaseFunc,
+	appendTransformer func(node model.Node, ts []Transformer),
+) error {
+	targetPkg, err := findContextPackage(resolver, pkgs, comment, pkgPath)
+	if err != nil {
+		return err
+	}
+	m, ok := matcher.FindMatcher(cfg.Matchers, matcherName)
+	if !ok {
+		return fmt.Errorf("matcher %q not found in config", matcherName)
+	}
+
+	types := []*model.Type{}
+	for _, t := range targetPkg.Types {
+		if matcher.MatchRules(m.Matches, &t.Spec, t) {
+			types = append(types, t)
+		}
+	}
+	sort.SliceStable(types, func(i, j int) bool { return types[i].Spec.FQN < types[j].Spec.FQN })
+
+	return buildPackageContextTransformers(cfg, comment, targetPkg, types, true, outputBase, appendTransformer)
+}
+
+// buildPackageContextTransformers builds the transformers of the comment group for a
+// context that is a package rather than a type (package-only or collective). Their node
+// is the comment group. When collective, the matched types are set on every transformer
+// and only plumber:render is accepted.
+func buildPackageContextTransformers(
+	cfg *Config,
+	comment *model.CommentGroup,
+	targetPkg *model.Package,
+	types []*model.Type,
+	collective bool,
+	outputBase outputBaseFunc,
+	appendTransformer func(node model.Node, ts []Transformer),
+) error {
+	ts, err := buildTransformers(cfg, comment)
+	if err != nil {
+		return fmt.Errorf("failed to build transformers for node %q: %w", comment.GetPosition(), err)
+	}
+	if len(ts) == 0 {
+		return fmt.Errorf("no transformers built for context package %s", targetPkg.Path)
+	}
+	for _, tr := range ts {
+		if collective {
+			if _, ok := tr.(*RenderTransformer); !ok {
+				return fmt.Errorf("%s=true allows only %s, got %s at %s: it works on a single type, use %s",
+					contextCollectArg, contract.TransformationRender, tr.GetOptions().Name,
+					annotationLocation(tr.GetOptions()), contract.TransformationRender)
+			}
+			tr.SetContextTypes(types)
+		}
+		tr.SetParams(comment.Params)
+		tr.SetContextPackage(targetPkg)
+	}
+	// relative_to=context is the directory of the context package.
+	dirNode, err := packageDirNode(targetPkg)
+	if err != nil {
+		dirNode = nil // only an error when relative_to=context needs it: applyOutputBase reports it
+	}
+	if err := applyOutputBase(ts, outputBase, dirNode, comment.Package); err != nil {
+		return err
+	}
+
+	appendTransformer(comment, ts)
 	return nil
 }
 
@@ -721,7 +986,7 @@ func restoreOutput(ctx *contract.ShapingContext, output *ManagerOutput, content 
 	defer ctx.RestoredOutput(output.Output.Filename, outError)
 
 	var buf bytes.Buffer
-	r := decorator.NewRestorerWithImports(pkg.PkgPath, gopackages.WithHints("./", map[string]string{"time": "time"}))
+	r := decorator.NewRestorerWithImports(pkg.PkgPath, newImportNameResolver(ctx, pkg))
 
 	if err := r.Fprint(&buf, content); err != nil {
 		return fmt.Errorf("failed to restore AST for file %q: %w", output.Output.Filename, err)
@@ -1050,4 +1315,42 @@ func buildTransformers(cfg *Config, node model.Node) (transformers []Transformer
 	}
 
 	return transformers, nil
+}
+
+// importNameResolver resolves the package name of an import path while restoring a file.
+// The gopackages resolver runs go list for every import path it does not know, and a
+// run restores many files (one per in-place transformation), each with a new restorer.
+// This resolver answers from, in order: the names the inspected package already holds for
+// its imports and the run wide cache, and only then asks gopackages, caching the answer.
+type importNameResolver struct {
+	cache    *sync.Map
+	fallback *gopackages.RestorerResolver
+}
+
+func newImportNameResolver(ctx *contract.ShapingContext, pkg *decorator.Package) *importNameResolver {
+	r := &importNameResolver{
+		cache:    &ctx.ImportNames,
+		fallback: gopackages.WithHints("./", map[string]string{"time": "time"}),
+	}
+	if pkg != nil && pkg.Package != nil {
+		for importPath, imported := range pkg.Imports {
+			if imported != nil && imported.Name != "" {
+				r.cache.LoadOrStore(importPath, imported.Name)
+			}
+		}
+	}
+	return r
+}
+
+// ResolvePackage implements resolver.RestorerResolver.
+func (r *importNameResolver) ResolvePackage(importPath string) (string, error) {
+	if name, ok := r.cache.Load(importPath); ok {
+		return name.(string), nil
+	}
+	name, err := r.fallback.ResolvePackage(importPath)
+	if err != nil {
+		return "", err
+	}
+	r.cache.Store(importPath, name)
+	return name, nil
 }

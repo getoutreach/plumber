@@ -468,7 +468,13 @@ func (f *FQN) TranslateModules(fn func(pkgPath, typeName string) (replacement st
 	f.Expression = walkExpr(f.Expression, true, fn)
 }
 
+// Wrap returns f instantiated with o as its type argument: "pkg".Box wrapping string gives
+// "pkg".Box[string]. A pointer wrapper keeps the pointer outside: *"pkg".Box gives *"pkg".Box[string].
 func (f *FQN) Wrap(o *FQN) *FQN {
+	if star, ok := f.Expression.(*ast.StarExpr); ok {
+		inner := (&FQN{Expression: star.X}).Wrap(o)
+		return &FQN{Expression: &ast.StarExpr{X: inner.Expression}}
+	}
 	return &FQN{
 		Expression: &ast.IndexExpr{
 			X:     f.Expression,

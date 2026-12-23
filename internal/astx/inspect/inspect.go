@@ -45,7 +45,8 @@ func ScanFiles(baseDir string, args []string) (filenames []string, err error) {
 				return err
 			}
 			if d.IsDir() && !recursive {
-				if level && s == "." {
+				// A non-recursive argument still reads its own directory, only subdirectories are skipped.
+				if s == arg || (level && s == ".") {
 					return nil
 				}
 				return fs.SkipDir
@@ -353,9 +354,8 @@ func processScope(scope *types.Scope, pkgModel *model.Package) {
 				ConstType: t.Type(),
 			})
 		case *types.TypeName:
-			if !t.Exported() {
-				continue
-			}
+			// Unexported types are kept as well: annotations on them or on their methods (e.g. the
+			// gqlgen resolver structs) can drive shape contexts.
 			spec := model.NewTypeSpec(astx.FQNFromGoType(obj.Type()), obj.Type())
 			spec.Object = t
 
@@ -374,13 +374,14 @@ func processScope(scope *types.Scope, pkgModel *model.Package) {
 					s := buildStruct(pkgModel, tp, ut)
 					// Collect methods defined on the named type (pointer and value receivers)
 					for method := range named.Methods() {
-						s.Methods = append(s.Methods, buildFunction(pkgModel, method, &model.TypeNode{
-							Position: model.Position{
-								Filename: pkgModel.Package.Fset.Position(method.Pos()).Filename,
-								Line:     pkgModel.Package.Fset.Position(method.Pos()).Line,
-								Column:   pkgModel.Package.Fset.Position(method.Pos()).Column,
-							},
-						}))
+						mpos := pkgModel.Package.Fset.Position(method.Pos())
+						mnode := &model.TypeNode{
+							Package:  pkgModel,
+							Position: model.Position{Filename: mpos.Filename, Line: mpos.Line, Column: mpos.Column},
+							Doc:      astx.TypeDoc(pkg.Package, method),
+						}
+						mnode.Annotations = ParseAnnotations(mnode.Doc, mnode)
+						s.Methods = append(s.Methods, buildFunction(pkgModel, method, mnode))
 					}
 				}
 			}

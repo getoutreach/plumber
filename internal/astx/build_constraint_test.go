@@ -6,6 +6,7 @@
 package astx
 
 import (
+	"reflect"
 	"testing"
 
 	"gotest.tools/v3/assert"
@@ -139,4 +140,57 @@ package foo
 	tags, err := PositiveBuildTags(src)
 	assert.Assert(t, err != nil, "expected error for malformed //go:build")
 	assert.Assert(t, tags == nil)
+}
+
+func TestBuildConstraintLines(t *testing.T) {
+	tests := []struct {
+		name        string
+		expressions []string
+		want        []string
+		wantErr     bool
+	}{
+		{name: "none"},
+		{name: "single", expressions: []string{"!goverter"}, want: []string{"//go:build !goverter", "// +build !goverter"}},
+		{
+			name:        "and",
+			expressions: []string{"linux", "!race"},
+			want:        []string{"//go:build linux && !race", "// +build linux,!race"},
+		},
+		{
+			name:        "or is grouped",
+			expressions: []string{"linux || darwin", "!race"},
+			want:        []string{"//go:build (linux || darwin) && !race", "// +build linux darwin", "// +build !race"},
+		},
+		{name: "invalid", expressions: []string{"linux darwin"}, wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := BuildConstraintLines(tt.expressions)
+			if tt.wantErr {
+				if err == nil {
+					t.Fatalf("expected error, got %v", got)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("got %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestHasBuildConstraint(t *testing.T) {
+	has, expr := HasBuildConstraint([]string{"// doc", "//go:build linux && !race", "// +build linux,!race"})
+	if !has || expr != "linux && !race" {
+		t.Fatalf("got %v %q", has, expr)
+	}
+	if has, _ := HasBuildConstraint([]string{"// +build linux"}); !has {
+		t.Fatal("legacy constraint not detected")
+	}
+	if has, _ := HasBuildConstraint([]string{"// package doc"}); has {
+		t.Fatal("unexpected constraint")
+	}
 }

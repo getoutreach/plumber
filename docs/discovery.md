@@ -333,6 +333,19 @@ r.Resolve(async.NewPublisher(
 `Undefined` panics at runtime — it signals that the dependency must be provided manually
 (typically via `Const` or a config value).
 
+### Replacing undefined dependencies
+
+Every run re-evaluates the `discovery.Undefined[T]()` arguments already present in the
+`Define` method of a container — generated or hand-written — against the current provider
+map. When a provider of `T` exists by now (a new constructor was discovered, a container
+field was added, ...), the sentinel is replaced exactly as a fresh generation would wire it:
+`x.Instance()` for a single provider, `discovery.OneOf(...)` for several. The new
+dependency is added to `Require()` and the `discovery` import is dropped when no longer
+used. Arguments without a matching provider are left untouched, so the replacement is safe
+to repeat, and existing `OneOf` calls are never changed. Only the sentinel of the
+`discovery` package is replaced, not a function of the same name declared elsewhere. A
+provider is never wired into its own constructor.
+
 ---
 
 ## Auto-fixing `Require()`

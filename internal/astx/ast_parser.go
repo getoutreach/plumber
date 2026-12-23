@@ -159,7 +159,7 @@ func NewParser(paths []string, options ...ParserOption) (*Parser, error) {
 				}
 				fmt.Printf("Dir[%d]: %s = %d packages\n", i, dir, len(pkgs))
 				if len(pkgs) == 0 {
-					return nil, fmt.Errorf("no packages found in dir[%d] %q", i, dir)
+					return nil, fmt.Errorf("no packages found in dir[%d] %q with build flags %v and working dir %q", i, dir, opts.BuildFlags, workDir)
 				}
 			}
 		}

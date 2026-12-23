@@ -8,8 +8,9 @@ import (
 	"gotest.tools/v3/assert"
 )
 
+// TestShapeTargeted also covers shared output: Sibling writes to the same generated.go
+// as the targeted macro, so its derived type must be kept.
 func TestShapeTargeted(t *testing.T) {
-	t.Skip("Skipping until package is correctly resolved in target mode")
 	err := withFixture(
 		&shape.Config{
 			Macros: []config.MacroConfig{
@@ -21,7 +22,7 @@ func TestShapeTargeted(t *testing.T) {
 
 						Annotations: []config.AnnotationConfig{
 							{Name: "plumber:derive", Args: []string{`{{ index .Source.Args 0 }}`}},
-							{Name: "plumber:output", Args: []string{"targeted/generated.go"}},
+							{Name: "plumber:output", Args: []string{"generated.go"}},
 						},
 					},
 				},
