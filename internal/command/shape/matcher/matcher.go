@@ -23,6 +23,8 @@ import (
 //   - kind:<kind>          — matches when the type's Kind equals <kind>
 //   - fqn:<fqn>            — matches when the type's FQN equals <fqn>
 //   - annotation.has:<name> — matches when the subject carries an annotation named <name>
+//   - method.annotation.has:<name> — matches when a method of the subject (a struct type)
+//     carries an annotation named <name>
 func MatchRules(rules []config.MatchRuleConfig, t *model.TypeSpec, subject model.AnnotationProvider) bool {
 	for _, match := range rules {
 		rule := strings.TrimSpace(match.Rule)
@@ -34,6 +36,15 @@ func MatchRules(rules []config.MatchRuleConfig, t *model.TypeSpec, subject model
 		case strings.HasPrefix(rule, "fqn:"):
 			if rule == fmt.Sprintf("fqn:%s", t.FQN) {
 				return true
+			}
+		case strings.HasPrefix(rule, "method.annotation.has:"):
+			annName := strings.TrimPrefix(rule, "method.annotation.has:")
+			if mt, ok := subject.(*model.Type); ok && mt.Struct != nil {
+				for _, m := range mt.Struct.Methods {
+					if m.Annotations.Find(annName) != nil {
+						return true
+					}
+				}
 			}
 		case strings.HasPrefix(rule, "annotation.has:"):
 			annName := strings.TrimPrefix(rule, "annotation.has:")

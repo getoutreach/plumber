@@ -16,6 +16,16 @@ func TypeDoc(pkg *packages.Package, typeName interface{ Pos() token.Pos }) strin
 	pos := typeName.Pos()
 	for _, file := range pkg.Syntax {
 		for _, decl := range file.Decls {
+			if funcDecl, ok := decl.(*ast.FuncDecl); ok {
+				// Functions and methods: the doc comment directly above the declaration.
+				if funcDecl.Name.Pos() == pos {
+					if funcDecl.Doc != nil {
+						return funcDecl.Doc.Text()
+					}
+					return ""
+				}
+				continue
+			}
 			genDecl, ok := decl.(*ast.GenDecl)
 			if !ok {
 				continue

@@ -223,6 +223,23 @@ var Payloads = []any{ {{ range $.Scope.Context.Types }}{{ .Name }}{}, {{ end }} 
   matched set is stable (bounded by `maxPasses`). A template that generates types matching its
   own matcher never settles and stops at `maxPasses`.
 
+#### Matcher rules
+
+A named matcher (`matchers:` in the config) holds `matches` rules; a type is selected when any rule
+matches (OR):
+
+| Rule | Matches when |
+|------|--------------|
+| `kind:<kind>` | the type's kind is `<kind>` (e.g. `kind:struct`) |
+| `fqn:<fqn>` | the type's FQN is `<fqn>` |
+| `annotation.has:<name>` | the type carries the annotation `<name>` |
+| `method.annotation.has:<name>` | a method of the (struct) type carries the annotation `<name>` in its doc comment |
+| `type.is:<flag>` | the type has the flag (`boolean`, `integer`, `string`, `numeric`, ...) |
+
+Unexported types are inspected as well, so a matcher can select e.g. the gqlgen resolver structs
+(`queryResolver`, `mutationResolver`) through annotations on their methods. Methods expose their
+`Doc` and `Annotations` to templates (`$t.Struct.Methods`), as do package functions.
+
 #### Output location (`relative_to`)
 
 By default a relative `plumber:output` of a context segment is resolved against the

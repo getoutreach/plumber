@@ -140,3 +140,24 @@ func TestResolveRules_NamedMatcherNotFound(t *testing.T) {
 	_, err := matcher.ResolveRules(expr, nil)
 	assert.ErrorContains(t, err, `matcher "missing" not found in config`)
 }
+
+func TestMatchRules_MethodAnnotationHas(t *testing.T) {
+	rules := []config.MatchRuleConfig{{Rule: "method.annotation.has:graphql:resolver"}}
+	spec := &model.TypeSpec{TypeKind: model.TypeKind{Kind: model.KindStruct}}
+	method := func(names ...string) *model.Function {
+		f := &model.Function{}
+		for _, n := range names {
+			f.Annotations = append(f.Annotations, model.Annotation{Name: n})
+		}
+		return f
+	}
+	match := &model.Type{TypeNode: &model.TypeNode{}, Struct: &model.Struct{Methods: []*model.Function{method(), method("graphql:resolver")}}}
+	assert.Assert(t, matcher.MatchRules(rules, spec, match))
+
+	noMatch := &model.Type{TypeNode: &model.TypeNode{}, Struct: &model.Struct{Methods: []*model.Function{method("other")}}}
+	assert.Assert(t, !matcher.MatchRules(rules, spec, noMatch))
+
+	notStruct := &model.Type{TypeNode: &model.TypeNode{}}
+	assert.Assert(t, !matcher.MatchRules(rules, spec, notStruct))
+	assert.Assert(t, !matcher.MatchRules(rules, spec, nil))
+}
